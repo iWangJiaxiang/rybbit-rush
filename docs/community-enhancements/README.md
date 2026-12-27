@@ -1,6 +1,10 @@
 # Rybbit Enhanced
 
-**本地增强版 · 第二轮**　应用版本 `19342eec`。已复核全部 [88 个开放 PR](OPEN-PRS.md)，其中 76 个是本轮新审。原补丁合入 3 项，适配合入 20 项，另有 9 项已覆盖、6 项独立实验、38 项暂不采用。保留会话和已识别用户两种漏斗。工作区的[隔离预览](DEPLOYMENT.md)已更新。此轮没有推送或替换远程包。
+**本地增强版 · 第三轮**　应用 `2e26defe` 已在隔离环境运行。新增 [9 项适配及启停说明](ROUND3.md)，包括 OIDC、TOTP、代理定位、PostgreSQL TLS、热力图、S3 回放、Web Vitals、Pages、Bots 和 Search Console。4,876 项测试通过。未推送、发布或部署到生产。
+
+在 [工作区预览](http://localhost:17421/login)选择「[模拟] AI 写作工具」，查看[点击热力图](screenshots/round3-heatmap.png)、[性能](screenshots/round3-performance.png)、[页面](screenshots/round3-pages.png)和[机器人](screenshots/round3-bots.png)。其他外部集成及认证开关默认关闭。升级前先读 [0025、登录和历史录像回退说明](ROLLBACK.md)。
+
+**历史基线 · 第二轮**　应用版本 `19342eec`。当时已复核 [88 个开放 PR](OPEN-PRS.md)。第三轮沿用同一批固定来源，合计已采纳 37 项，等效覆盖 9 项，仍实验 4 项，暂缓 38 项。
 
 **2026-12-27 · Rybbit 2.10.0**　增强版首批 5 个社区补丁和回放首屏修复已随 `730b1af7` 合入 `community`，[构建与发布](https://github.com/iWangJiaxiang/rybbit-rush/actions/runs/52095673531)通过。前后端 GHCR 镜像均支持 Linux amd64 和 arm64。新增的[跨会话漏斗](CROSS-SESSION-FUNNELS.md)在 `enhanced` 单独开发。
 

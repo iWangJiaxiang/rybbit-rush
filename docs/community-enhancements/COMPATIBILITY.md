@@ -8,7 +8,7 @@
 | `upstream/master`、`origin/master` | `17844aae6586c70630b0f499bb3b057c8b475fa0` | 相对版本标签仅增加文档站 #1425 |
 | 本地 `main`、首轮起点 | `aea6cd97f61199845e177c3a72d50fd6fd3e3ec7` | 另有社区构建、镜像引用和说明。与标签对比 `client`、`server`、`shared` 无差异。原仓库无本地 main，本轮创建同点稳定引用 |
 | `community`、`origin/community`、`origin/enhanced` | `730b1af78478745f07d7a10f3bcd52634f9a75cd` | 首批构建发布版 |
-| 本地 `enhanced` | 漏斗基线 `d67a7430`，第二轮应用代码 `19342eec` | [23 项合入与回放补丁](OPEN-PRS.md)。仅在隔离栈更新应用文件，未改发布镜像 |
+| 本地 `enhanced` | 漏斗基线 `d67a7430`，第二轮 `19342eec`，第三轮 `2e26defe` | [九项新适配](ROUND3.md)包含 PostgreSQL 0025。与云端服务、旧版镜像和存量对象的兼容性需分别核对 |
 | NAS 实际运行版本 | **未验证** | 未访问设备。仓库和本地基线镜像的版本不能证明当前生产运行的摘要 |
 
 ## 实际差异

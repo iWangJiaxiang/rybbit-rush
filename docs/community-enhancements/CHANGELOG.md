@@ -1,5 +1,13 @@
 # Enhanced 变更记录
 
+## 2026-12-27 · 第三轮
+
+- [9 项适配](ROUND3.md)均保留原作者、链接和上游 SHA。新增 `docker-compose.enhanced.yml` 可选叠加配置，不改变默认生产 Compose。
+- 新增 TOTP 的 `0025_two_factor.sql`。OIDC 复用账号表。PostgreSQL 使用统一的可验证 TLS 配置，Cloudflare 定位要求可信最后一跳。
+- 回放支持自托管 S3 和 v2 混读。热力图只按需使用已经授权的回放。普通分析入口独立控制。Search Console 需单独同意并限制站点权限。
+- 自托管页面不再加载 Stripe.js。修正 Google 令牌到期时间的 UTC 处理，让 PGlite 登录测试在不同时区使用同一时间口径。
+- 新增 720 条带标记的模拟爬虫访问。工作区预览开启四个分析入口。
+
 ## 2026-12-27 · 第二轮开放 PR
 
 应用提交 `d67a7430..19342eec` 含 23 个独立来源提交和 1 个后续修复。完整提交、来源与取舍见[开放 PR](OPEN-PRS.md)。

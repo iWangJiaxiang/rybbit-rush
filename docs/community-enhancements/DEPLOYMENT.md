@@ -2,7 +2,7 @@
 
 ## 本次工作区运行方式
 
-浏览器访问 [http://localhost:17421/login](http://localhost:17421/login)。服务只绑定云工作区回环端口。现有容器内应用来自 `19342eec`。已备份前版的应用文件，在隔离环境把通过检查的生产构建产物打成 tar，载入原先的预览容器并重启。依赖与既有模拟卷未变。**现有镜像标签仍是首轮代码**，容器重建会丢失这一层应用更新。需要保留本次预览时，用下列命令停启，不执行 `down` 或强制重建。
+浏览器访问 [http://localhost:17421/login](http://localhost:17421/login)。服务只绑定云工作区回环端口。现有容器内应用来自 `2e26defe`。已备份模拟 PostgreSQL 及前版应用文件，使用 Docker 构建增量文件，装入原有预览容器并重启。预览数据库已应用 0025。**本机已有镜像标签不含本轮代码**，重建容器会丢失这次应用更新。保留本轮预览请按下列方式启停，不执行 `down` 或强制重建。
 
 ```bash
 ./preview/compose stop
@@ -33,12 +33,12 @@ python3 -B preview/check_mcp.py
 
 ## 使用离线交付包
 
-这一轮提供 `rybbit-round2.zip` 与 `rybbit-round2.bundle`。ZIP 是本地 `enhanced` 的完整受版本管理源码。Git 增量包的起点是 `730b1af7`，包含尚未发布的跨会话漏斗、第二轮增强和文档。在已有该社区提交的克隆中，可导入到新的本地分支，无需覆盖原分支。
+这一轮提供 `rybbit-round3.zip` 与 `rybbit-round3.bundle`。ZIP 是本地 `enhanced` 的完整受版本管理源码。Git 增量包的起点是 `730b1af7`，包含尚未发布的跨会话漏斗、第二轮及第三轮增强和文档。在已有该社区提交的克隆中，可导入到新的本地分支，无需覆盖原分支。
 
 ```bash
-git bundle verify /path/to/rybbit-round2.bundle
-git fetch /path/to/rybbit-round2.bundle refs/heads/enhanced:refs/heads/review/round2-local
-git switch review/round2-local
+git bundle verify /path/to/rybbit-round3.bundle
+git fetch /path/to/rybbit-round3.bundle refs/heads/enhanced:refs/heads/review/round3-local
+git switch review/round3-local
 ```
 
 使用上述分支或解压的 ZIP 时，跳过下文的 `git switch enhanced`。交付包不含私有密码、数据库卷、构建依赖和候选实验代码。
