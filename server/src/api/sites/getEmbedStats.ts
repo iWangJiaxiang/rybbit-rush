@@ -36,11 +36,13 @@ export async function getEmbedStats(
   const includeChart = req.query.chart === "true";
   const includeCountries = req.query.countries === "true";
 
-  const config = await siteConfig.getConfig(siteId);
+  // resolveSiteId already canonicalized tracking IDs. A string would trigger
+  // another lookup by tracking ID before checking the numeric site ID.
+  const config = await siteConfig.getConfig(Number(siteId));
   if (!config) return res.status(404).send({ error: "Site not found" });
   if (!config.embedEnabled) return res.status(403).send({ error: "Embed widget is not enabled for this site" });
 
-  const cacheKey = `${siteId}:${minutesNum}:${includeChart}:${includeCountries}`;
+  const cacheKey = `${config.siteId}:${minutesNum}:${includeChart}:${includeCountries}`;
   const now = Date.now();
   const cached = cache.get(cacheKey);
   if (cached && cached.expiresAt > now) {
@@ -52,7 +54,7 @@ export async function getEmbedStats(
   // cache entry on a busy widget doesn't fan out into three queries per request.
   let pending = inFlight.get(cacheKey);
   if (!pending) {
-    pending = loadEmbedStats(Number(siteId), minutesNum, includeChart, includeCountries).finally(() =>
+    pending = loadEmbedStats(config.siteId, minutesNum, includeChart, includeCountries).finally(() =>
       inFlight.delete(cacheKey)
     );
     inFlight.set(cacheKey, pending);

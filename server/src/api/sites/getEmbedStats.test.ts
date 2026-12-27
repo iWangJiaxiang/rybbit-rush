@@ -53,7 +53,7 @@ const expected = {
 describe("getEmbedStats", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getConfig.mockResolvedValue({ embedEnabled: true });
+    mocks.getConfig.mockImplementation(async (siteId: number) => ({ siteId, embedEnabled: true }));
     mocks.query.mockImplementation(async ({ query }: { query: string }) => ({ json: async () => rowsFor(query) }));
   });
 
@@ -97,5 +97,20 @@ describe("getEmbedStats", () => {
 
     expect(mocks.query).not.toHaveBeenCalled();
     expect(res.payload).toEqual(expected);
+  });
+
+  it("uses the resolved numeric site for every read and rechecks embedding before using the cache", async () => {
+    await getEmbedStats(request("104"), reply());
+    expect(mocks.getConfig).toHaveBeenCalledWith(104);
+    expect(mocks.query).toHaveBeenCalledTimes(3);
+    for (const [options] of mocks.query.mock.calls) {
+      expect(options.query_params.siteId).toBe(104);
+    }
+
+    mocks.getConfig.mockResolvedValueOnce({ siteId: 104, embedEnabled: false });
+    const res = reply();
+    await getEmbedStats(request("104"), res);
+    expect(res.statusCode).toBe(403);
+    expect(mocks.query).toHaveBeenCalledTimes(3);
   });
 });
