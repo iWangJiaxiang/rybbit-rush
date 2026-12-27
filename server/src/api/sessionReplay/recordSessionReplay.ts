@@ -83,7 +83,13 @@ export async function recordSessionReplay(
 
     if (!sessionReplay) {
       request.log.debug({ siteId }, "Skipping session replay event because replay is not enabled");
-      return reply.status(200).send({ success: true, stopRecording: true, message: "Session replay not enabled" });
+      // A missing config can mean a transient database error. Skip this
+      // batch without disabling the recorder for the rest of the page.
+      return reply.status(200).send({
+        success: true,
+        ...(sessionReplay === false ? { stopRecording: true } : {}),
+        message: "Session replay not enabled",
+      });
     }
 
     if (!siteId) {

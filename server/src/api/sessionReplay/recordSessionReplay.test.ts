@@ -183,6 +183,19 @@ describe("recordSessionReplay exclusions", () => {
     expect(reply.sentPayload).toMatchObject({ success: true, stopRecording: true });
   });
 
+  it("skips only the current batch when the site configuration is temporarily unavailable", async () => {
+    mocks.getConfig.mockResolvedValueOnce(undefined);
+    const skipped = createReply();
+    await recordSessionReplay(createRequest(), skipped);
+    expect(skipped.sentPayload).toEqual({ success: true, message: "Session replay not enabled" });
+    expect(mocks.recordEvents).not.toHaveBeenCalled();
+
+    const recovered = createReply();
+    await recordSessionReplay(createRequest(), recovered);
+    expect(recovered.sentPayload).toEqual({ success: true });
+    expect(mocks.recordEvents).toHaveBeenCalledOnce();
+  });
+
   it("asks the script for a full snapshot when the session needs one", async () => {
     mocks.recordEvents.mockResolvedValue({ capped: false, needsFullSnapshot: true });
 
