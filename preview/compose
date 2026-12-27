@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+
+if [ "${1:-}" = init ]; then
+  umask 077
+  set -C
+  while IFS= read -r line; do
+    case "$line" in
+      *_PASSWORD=|BETTER_AUTH_SECRET=) printf '%s%s\n' "$line" "$(openssl rand -hex 32)" ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done < .env.preview.example > .env.preview
+  exit 0
+fi
+
+# Keep a developer's exported DB variables, .env and Compose project out of this stack.
+exec env -i PATH="$PATH" HOME="$HOME" DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}" \
+  docker compose -p rybbit-enhanced-preview --env-file .env.preview \
+  -f docker-compose.yml -f docker-compose.preview.yml "$@"

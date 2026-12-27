@@ -1,0 +1,56 @@
+# Overlay for ./preview/compose. Never start this file as a production stack.
+name: rybbit-enhanced-preview
+services:
+  postgres:
+    container_name: !reset null
+    ports: !override []
+    restart: "no"
+  redis:
+    container_name: !reset null
+    ports: !override []
+    restart: "no"
+  clickhouse:
+    container_name: !reset null
+    ports: !override []
+    restart: "no"
+  backend:
+    container_name: !reset null
+    image: rybbit-enhanced-backend:preview
+    pull_policy: never
+    ports: !override []
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(response => process.exit(response.ok ? 0 : 1))"]
+      start_period: 45s
+    environment:
+      DISABLE_TELEMETRY: "true"
+      CLOUD: "false"
+      MAPBOX_TOKEN: ""
+      OPENROUTER_API_KEY: ""
+  client:
+    container_name: !reset null
+    image: rybbit-enhanced-client:preview
+    pull_policy: never
+    ports: !override []
+    restart: "no"
+    build:
+      args:
+        NEXT_PUBLIC_BACKEND_URL: ""
+  caddy:
+    container_name: !reset null
+    profiles: !reset []
+    ports: !override
+      - "127.0.0.1:17421:80"
+    restart: "no"
+    volumes: !override
+      - ./preview/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./preview/interaction.html:/srv/interaction.html:ro
+    environment:
+      NO_PROXY: backend,client,localhost,127.0.0.1
+      no_proxy: backend,client,localhost,127.0.0.1
+    networks: [default, ingress]
+
+networks:
+  default:
+    internal: true
+  ingress: {}

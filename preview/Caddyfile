@@ -1,0 +1,21 @@
+{
+    auto_https off
+    admin off
+}
+
+:80 {
+    @foreign not host localhost 127.0.0.1
+    respond @foreign 403
+    header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'"
+    handle /interaction.html {
+        root * /srv
+        file_server
+    }
+    @api path /api/* /.well-known/oauth-* /.well-known/openid-configuration*
+    handle @api {
+        reverse_proxy backend:3001
+    }
+    handle {
+        reverse_proxy client:3002
+    }
+}
