@@ -23,6 +23,8 @@
       const tracker = document.createElement("script");
       tracker.src = "/api/script.js";
       tracker.dataset.siteId = siteId;
+      tracker.dataset.tag = "preview-interaction";
+      tracker.dataset.replayBatchInterval = "3000";
       document.head.appendChild(tracker);
     }
     document.querySelector("button").addEventListener("click", () => {

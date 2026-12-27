@@ -14,6 +14,15 @@ if [ "${1:-}" = init ]; then
   exit 0
 fi
 
+# The upstream Compose file supplies sample defaults when passwords are empty.
+# Reject an uninitialized template before Compose can fall back to them.
+for name in BETTER_AUTH_SECRET POSTGRES_PASSWORD CLICKHOUSE_PASSWORD CLICKHOUSE_QUERY_PASSWORD REDIS_PASSWORD PREVIEW_ADMIN_PASSWORD PREVIEW_MEMBER_PASSWORD; do
+  if ! grep -Eq "^${name}=[0-9a-f]{64}$" .env.preview; then
+    echo "Missing generated preview value for $name. Run ./preview/compose init on first setup." >&2
+    exit 1
+  fi
+done
+
 # Keep a developer's exported DB variables, .env and Compose project out of this stack.
 exec env -i PATH="$PATH" HOME="$HOME" DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}" \
   docker compose -p rybbit-enhanced-preview --env-file .env.preview \
