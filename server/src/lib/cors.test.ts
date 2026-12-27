@@ -126,6 +126,52 @@ describe("CORS policy", () => {
     }
   });
 
+  it.each([undefined, "false", "true"])("handles sandboxed tracking with opt-in %s", async enabled => {
+    const app = await buildCorsTestApp({ NODE_ENV: "production", ALLOW_OPAQUE_TRACKING_ORIGIN: enabled });
+    try {
+      const preflight = await app.inject({
+        method: "OPTIONS",
+        url: "/api/track",
+        headers: {
+          origin: "null",
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "content-type",
+        },
+      });
+      const actual = await app.inject({ method: "POST", url: "/api/track", headers: { origin: "null" } });
+      const allowed = enabled === "true";
+      expect(preflight.statusCode).toBe(allowed ? 204 : 404);
+      expect(actual.statusCode).toBe(200);
+      for (const response of [preflight, actual]) {
+        expect(response.headers["access-control-allow-origin"]).toBe(allowed ? "null" : undefined);
+        expect(response.headers["access-control-allow-credentials"]).toBeUndefined();
+      }
+      if (allowed) {
+        expect(preflight.headers["access-control-allow-methods"]).toBe("POST");
+        expect(preflight.headers["access-control-allow-headers"]).toBe("Content-Type");
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("keeps other routes outside the sandboxed pixel opt-in", async () => {
+    const app = await buildCorsTestApp({ NODE_ENV: "production", ALLOW_OPAQUE_TRACKING_ORIGIN: "true" });
+    try {
+      const headers = { origin: "null" };
+      const management = await app.inject({ method: "DELETE", url: "/api/sites/1", headers });
+      expect(management.statusCode).toBe(403);
+      const sessions = await app.inject({ method: "GET", url: "/api/sites/1/sessions", headers });
+      const replay = await app.inject({ method: "POST", url: "/api/session-replay/record/1", headers });
+      for (const response of [management, sessions, replay]) {
+        expect(response.headers["access-control-allow-origin"]).toBeUndefined();
+        expect(response.headers["access-control-allow-credentials"]).toBeUndefined();
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
   it("allows public version checks without credentials", async () => {
     const app = await buildCorsTestApp({
       NODE_ENV: "production",

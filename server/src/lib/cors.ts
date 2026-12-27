@@ -124,6 +124,23 @@ export function isTrackerCorsPath(path: string): boolean {
 }
 
 export function getCorsOptionsForRequest(request: FastifyRequest, env: NodeJS.ProcessEnv = process.env): CorsOptions {
+  // Sandboxed pixels send the literal "null" origin. Opt in only for a
+  // credential-free tracking POST, never for analytics reads or management.
+  if (
+    env.ALLOW_OPAQUE_TRACKING_ORIGIN === "true" &&
+    request.headers.origin === "null" &&
+    getRequestPath(request) === "/api/track" &&
+    (request.method === "POST" ||
+      (request.method === "OPTIONS" && request.headers["access-control-request-method"] === "POST"))
+  ) {
+    return {
+      methods: ["POST"],
+      allowedHeaders: ["Content-Type"],
+      origin: true,
+      credentials: false,
+    };
+  }
+
   const requestOrigin = normalizeCorsOrigin(request.headers.origin);
   if (!requestOrigin) {
     return {
