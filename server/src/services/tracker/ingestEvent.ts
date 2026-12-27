@@ -54,6 +54,7 @@ export async function ingestEvent(trackingRequest: TrackingRequest): Promise<Ing
   const exclusionDecision = await decideSiteExclusion(site, {
     ipAddress: trackingRequest.ipAddress,
     candidateIps: trackingRequest.candidateIps,
+    trustedProxyCountry: trackingRequest.location?.countryIso,
     pathname: trackingRequest.payload.pathname,
     querystring: trackingRequest.payload.querystring,
     hostname: trackingRequest.payload.hostname,

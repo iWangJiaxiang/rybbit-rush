@@ -166,6 +166,15 @@ describe("decideSiteExclusion", () => {
     ).resolves.toEqual({ excluded: false });
   });
 
+  it("respects both trusted proxy and local country exclusions", async () => {
+    const visitor = { ...request, trustedProxyCountry: "TW" };
+    const rules = configuration({ excludedCountries: ["tw"] });
+    expect(await decideSiteExclusion(rules, visitor)).toMatchObject({ excluded: true, reason: "country" });
+    mocks.getLocation.mockResolvedValue({ [request.ipAddress]: { countryIso: "DE" } });
+    const localRules = configuration({ excludedCountries: ["DE"] });
+    expect(await decideSiteExclusion(localRules, visitor)).toMatchObject({ excluded: true, reason: "country" });
+  });
+
   it("resolves geolocation only when country rules exist", async () => {
     mocks.getLocation.mockResolvedValue({
       "198.51.100.10": { countryIso: "us" },

@@ -18,6 +18,7 @@ type SiteExclusionConfiguration = Pick<
 
 export type SiteExclusionRequest = {
   ipAddress: string;
+  trustedProxyCountry?: string;
   /**
    * Every plausible client IP for the request (edge, forwarded hops, socket).
    * IP exclusions match against ALL of them, not just the resolved `ipAddress`:
@@ -245,6 +246,11 @@ export async function decideSiteExclusion(
   }
 
   if (configuration.excludedCountries.length > 0) {
+    // Either source can exclude a visitor. A disagreement must not weaken an existing exclusion.
+    const proxyCountry = request.trustedProxyCountry;
+    if (proxyCountry && configuration.excludedCountries.some(country => country.toUpperCase() === proxyCountry)) {
+      return excluded("country", "country", proxyCountry);
+    }
     const locations = await getLocation([request.ipAddress]);
     const countryIso = locations[request.ipAddress]?.countryIso;
 

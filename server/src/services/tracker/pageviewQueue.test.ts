@@ -91,6 +91,19 @@ describe("pageviewQueue", () => {
     }
   });
 
+
+  it("keeps trusted locations per event, with GeoLite2 fallback for the same IP", async () => {
+    mocks.getLocation.mockResolvedValue({ "203.0.113.10": { countryIso: "DE", city: "Berlin", latitude: 52 } });
+    await pageviewQueue.add(
+      makePayload({ location: { countryIso: "TW", region: "TPE", city: "Taipei", latitude: 0 } })
+    );
+    await pageviewQueue.add(makePayload());
+    await vi.advanceTimersByTimeAsync(1000);
+    const rows = mocks.insert.mock.calls[0][0].values;
+    expect(rows[0]).toMatchObject({ country: "TW", region: "TW-TPE", city: "Taipei", lat: 0 });
+    expect(rows[1]).toMatchObject({ country: "DE", city: "Berlin", lat: 52 });
+  });
+
   it.each([undefined, "0", "-1", "1.5", "4"])("does not retry with setting %s", async value => {
     vi.stubEnv("PAGEVIEW_QUEUE_MAX_RETRIES", value);
     const refused = Object.assign(new Error("refused"), { syscall: "connect", code: "ECONNREFUSED" });

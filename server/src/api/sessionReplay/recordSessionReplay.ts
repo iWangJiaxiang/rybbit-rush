@@ -1,6 +1,7 @@
 import { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { createAsnLookup } from "../../db/geolocation/asn.js";
+import { getCloudflareLocation } from "../../db/geolocation/cloudflare.js";
 import { siteConfig } from "../../lib/siteConfig.js";
 import { isBlockedReplayBot } from "../../services/replay/replayBotDetection.js";
 import { SessionReplayIngestService } from "../../services/replay/sessionReplayIngestService.js";
@@ -137,6 +138,7 @@ export async function recordSessionReplay(
     const exclusionDecision = await decideSiteExclusion(siteConfiguration, {
       ipAddress: requestIP,
       candidateIps: collectCandidateClientIps(request, [requestIP]),
+      trustedProxyCountry: getCloudflareLocation(request.headers, request.raw?.socket?.remoteAddress, requestIP)?.countryIso,
       pathname,
       querystring,
       hostname,
