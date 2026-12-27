@@ -1,18 +1,27 @@
+import type { FunnelStepCount } from "@rybbit/shared";
 import { FunnelResponse, FunnelStep, FunnelSummariesResponse, Goal, SavedFunnel } from "@/api/analytics/endpoints";
 import { DeltaValue, pointDelta } from "@/lib/delta";
 import { resolvePropertyFilters } from "@/lib/events";
 
+export const minutesPerUnit = { minute: 1, hour: 60, day: 1440 };
+
+export function windowUnit(minutes: number): keyof typeof minutesPerUnit {
+  if (minutes % minutesPerUnit.day === 0) return "day";
+  if (minutes % minutesPerUnit.hour === 0) return "hour";
+  return "minute";
+}
+
 /** One step of a funnel over one period. Rates are fractions (0 to 1). */
 export interface StepMetrics {
-  /** Sessions that reached the step. */
-  sessions: number;
-  /** Share of the sessions that entered the funnel. */
+  /** Sessions or distinct identified users, according to the funnel scope. */
+  count: number;
+  /** Share of entries that entered the funnel. */
   ofStart: number;
-  /** Share of the sessions that reached the step before. 1 on the first step. */
+  /** Share of entries that reached the step before. 1 on the first step. */
   fromPrevious: number;
   /** Share that went on to the next step. Null on the last step and when nobody reached this one. */
   continueRate: number | null;
-  /** Sessions that reached this step and not the next: the people who left here. 0 on the last step. */
+  /** Entries that reached this step and not the next. 0 on the last step. */
   dropped: number;
   medianSecondsToNext: number | null;
 }
@@ -24,27 +33,29 @@ export interface FunnelMetrics {
   /** Null when nobody entered: there is no rate to state. */
   conversion: number | null;
   medianSecondsToConvert: number | null;
-  /** Index of the step that loses the largest share of the sessions reaching it. Null when nothing is lost. */
+  /** Index of the step that loses the largest share of entries reaching it. Null when nothing is lost. */
   worstStep: number | null;
 }
 
 export function computeFunnelMetrics(
-  steps: { sessions: number; medianSecondsToNext?: number | null }[],
+  steps: (FunnelStepCount & { medianSecondsToNext?: number | null })[],
   medianSecondsToConvert: number | null = null
 ): FunnelMetrics {
-  const entered = steps[0]?.sessions ?? 0;
-  const converted = steps[steps.length - 1]?.sessions ?? 0;
+  const counts = steps.map(step => step.users ?? step.sessions);
+  const entered = counts[0] ?? 0;
+  const converted = counts[counts.length - 1] ?? 0;
 
   const metrics = steps.map((step, index): StepMetrics => {
-    const before = steps[index - 1];
-    const next = steps[index + 1];
+    const count = counts[index];
+    const before = counts[index - 1];
+    const next = counts[index + 1];
     return {
-      sessions: step.sessions,
-      ofStart: entered > 0 ? step.sessions / entered : 0,
-      fromPrevious: !before ? 1 : before.sessions > 0 ? step.sessions / before.sessions : 0,
-      continueRate: next && step.sessions > 0 ? next.sessions / step.sessions : null,
-      dropped: next ? Math.max(0, step.sessions - next.sessions) : 0,
-      medianSecondsToNext: next ? (step.medianSecondsToNext ?? null) : null,
+      count,
+      ofStart: entered > 0 ? count / entered : 0,
+      fromPrevious: index === 0 ? 1 : before > 0 ? count / before : 0,
+      continueRate: next !== undefined && count > 0 ? next / count : null,
+      dropped: next !== undefined ? Math.max(0, count - next) : 0,
+      medianSecondsToNext: next !== undefined ? (step.medianSecondsToNext ?? null) : null,
     };
   });
 
@@ -83,15 +94,25 @@ export function metricsFromSummary(
   const summary = response?.funnels.find(candidate => candidate.funnel_id === funnel.id);
   if (!summary || summary.steps.length !== funnel.steps.length) return null;
 
+  const expected = funnel.configuration;
+  const actual = summary.configuration;
+  if (expected?.scope === "identified_user") {
+    if (actual?.scope !== "identified_user" || actual.conversionWindowMinutes !== expected.conversionWindowMinutes) {
+      return null;
+    }
+  } else if (actual?.scope === "identified_user") {
+    return null;
+  }
+
   return computeFunnelMetrics(
-    summary.steps.map(step => ({ sessions: step.sessions, medianSecondsToNext: step.median_seconds_to_next })),
+    summary.steps.map(step => ({ ...step, medianSecondsToNext: step.median_seconds_to_next })),
     summary.median_seconds_to_convert
   );
 }
 
 /** The analyze endpoint's rows as metrics. It reports no step times. */
 export function metricsFromAnalysis(rows: FunnelResponse[]): FunnelMetrics {
-  return computeFunnelMetrics(rows.map(row => ({ sessions: row.sessions })));
+  return computeFunnelMetrics(rows);
 }
 
 /** One row of the funnels list: the definition and its numbers for both periods. */
@@ -133,6 +154,10 @@ export function formatStepDuration(seconds: number): string {
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const secs = total % 60;
+  if (hours >= 24) {
+    const days = Math.floor(hours / 24);
+    return hours % 24 ? `${days}d ${hours % 24}h` : `${days}d`;
+  }
   if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
   if (minutes > 0) return secs > 0 ? `${minutes}m ${secs}s` : `${minutes}m`;
   return `${secs}s`;
@@ -198,7 +223,7 @@ export function highestConversion(rows: FunnelRowData[]): FunnelRowData | null {
   return best;
 }
 
-/** The single step, across all funnels, that loses the largest share of the sessions reaching it. */
+/** The single step, across all funnels, that loses the largest share of entries reaching it. */
 export function biggestDropOff(rows: FunnelRowData[]): { row: FunnelRowData; stepIndex: number; rate: number } | null {
   let worst: { row: FunnelRowData; stepIndex: number; rate: number; dropped: number } | null = null;
   for (const row of rows) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, ChevronDown, ChevronRight, Copy, Ellipsis, Split, SquarePen, Trash2 } from "lucide-react";
-import { useExtracted } from "next-intl";
+import { useExtracted, useLocale } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { Goal } from "@/api/analytics/endpoints";
@@ -33,6 +33,8 @@ import {
   FunnelMetrics,
   FunnelRowData,
   metricsFromAnalysis,
+  minutesPerUnit,
+  windowUnit,
   stepLabel,
 } from "./funnelMetrics";
 import { useStepTypeLabels } from "./useStepTypeLabels";
@@ -48,21 +50,36 @@ export const FUNNEL_ROW_GRID =
 
 const MUTED = "text-neutral-500 dark:text-neutral-400";
 
-/** One bar per step: the share of entering sessions still in the funnel at that step. */
-function StepStrip({ metrics }: { metrics: FunnelMetrics }) {
+function UserWindow({ minutes }: { minutes: number }) {
+  const t = useExtracted();
+  const locale = useLocale();
+  const unit = windowUnit(minutes);
+  const duration = new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" });
+  return (
+    <>
+      {t("Identified users")} · {duration.format(minutes / minutesPerUnit[unit])}
+    </>
+  );
+}
+
+function StepStrip({ metrics, byUser }: { metrics: FunnelMetrics; byUser: boolean }) {
   const t = useExtracted();
   return (
     <div
       className="flex h-6 items-end gap-[3px]"
       role="img"
-      aria-label={t("Sessions remaining at each of {count} steps", { count: String(metrics.steps.length) })}
+      aria-label={
+        byUser
+          ? t("Users remaining at each of {count} steps", { count: String(metrics.steps.length) })
+          : t("Sessions remaining at each of {count} steps", { count: String(metrics.steps.length) })
+      }
     >
       {metrics.steps.map((step, index) => (
         <div
           key={index}
           className="relative h-full min-w-[2px] max-w-2 flex-1 overflow-hidden rounded-[2px] bg-neutral-100 dark:bg-neutral-800"
         >
-          {step.sessions > 0 && (
+          {step.count > 0 && (
             <div
               className="absolute inset-x-0 bottom-0 rounded-[2px] bg-dataviz"
               style={{ height: `${Math.max(6, step.ofStart * 100).toFixed(1)}%` }}
@@ -131,7 +148,9 @@ export function FunnelRow({
   // step counts, without step times or a comparison. The row then shows those
   // figures too.
   const needsAnalysis = expanded && !current && !isLoading;
-  const analysis = useGetFunnel(needsAnalysis ? { steps: funnel.steps } : undefined);
+  const configuration = funnel.configuration?.scope === "identified_user" ? funnel.configuration : undefined;
+  const byUser = !!configuration;
+  const analysis = useGetFunnel(needsAnalysis ? { steps: funnel.steps, configuration } : undefined);
   const metrics = current ?? (needsAnalysis && analysis.data?.length ? metricsFromAnalysis(analysis.data) : null);
 
   // Delete funnel mutation. mutateAsync so the modal waits for the server and shows its errors.
@@ -199,7 +218,11 @@ export function FunnelRow({
 
           {expanded ? (
             <div className={cn("mt-1 text-xs", MUTED)}>
-              {t("Steps in order within one session")}
+              {byUser ? (
+                <UserWindow minutes={configuration.conversionWindowMinutes} />
+              ) : (
+                t("Steps in order within one session")
+              )}
               {metrics && worst !== null && (
                 <>
                   {" · "}
@@ -213,6 +236,11 @@ export function FunnelRow({
             </div>
           ) : (
             <div className="mt-1 flex flex-wrap items-center gap-y-1 text-xs">
+              {byUser && (
+                <span className="mr-2 rounded bg-neutral-100 px-1.5 py-0.5 dark:bg-neutral-800">
+                  <UserWindow minutes={configuration.conversionWindowMinutes} />
+                </span>
+              )}
               {funnel.steps.map((step, index) => {
                 const propertyFilters = resolvePropertyFilters(step);
                 const typeLabel = typeLabels[step.type] ?? typeLabels.event;
@@ -288,7 +316,11 @@ export function FunnelRow({
         </div>
 
         <div className="hidden @3xl:block">
-          {isLoading ? <Skeleton className="h-6 w-12 rounded" /> : metrics ? <StepStrip metrics={metrics} /> : null}
+          {isLoading ? (
+            <Skeleton className="h-6 w-12 rounded" />
+          ) : metrics ? (
+            <StepStrip metrics={metrics} byUser={byUser} />
+          ) : null}
         </div>
         <div className="hidden text-right text-sm text-neutral-900 dark:text-neutral-100 @3xl:block">
           {figure(metrics?.entered.toLocaleString())}
@@ -354,6 +386,7 @@ export function FunnelRow({
           ) : metrics ? (
             <Funnel
               steps={funnel.steps}
+              configuration={configuration}
               metrics={metrics}
               previous={previous}
               comparisonLabel={comparisonLabel}

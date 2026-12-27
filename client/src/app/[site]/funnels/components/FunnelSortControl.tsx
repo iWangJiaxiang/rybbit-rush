@@ -25,7 +25,7 @@ export function FunnelSortControl({ value, onChange, comparisonEnabled }: Funnel
   const t = useExtracted();
 
   const labels: Record<FunnelSort, string> = {
-    entered: t("Sessions entered"),
+    entered: t("Entered"),
     conversion: t("Conversion"),
     change: t("Change in conversion"),
     name: t("Name"),

@@ -132,6 +132,8 @@ export default function FunnelsPage() {
               rows={rows}
               sessionsEntered={current.data?.sessions_entered_any}
               previousSessionsEntered={previousData?.sessions_entered_any}
+              usersEntered={current.data?.users_entered_any}
+              previousUsersEntered={previousData?.users_entered_any}
               comparisonEnabled={comparisonEnabled}
               isLoading={isLoading || isLoadingSummary || isLoadingComparison}
             />

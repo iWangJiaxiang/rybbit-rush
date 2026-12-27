@@ -21,6 +21,8 @@ export interface FunnelStatBandProps {
   sessionsEntered: number | undefined;
   /** The same for the comparison period. Undefined when the comparison is off or not loaded. */
   previousSessionsEntered: number | undefined;
+  usersEntered?: number;
+  previousUsersEntered?: number;
   /** Whether a comparison period is selected: it decides what the third cell reports. */
   comparisonEnabled: boolean;
   isLoading: boolean;
@@ -31,6 +33,8 @@ export function FunnelStatBand({
   rows,
   sessionsEntered,
   previousSessionsEntered,
+  usersEntered,
+  previousUsersEntered,
   comparisonEnabled,
   isLoading,
 }: FunnelStatBandProps) {
@@ -48,11 +52,17 @@ export function FunnelStatBand({
   const hasComparison = hasFigures && previousSessionsEntered !== undefined;
 
   const moves = countMoves(rows);
-  const withSessions = rows.filter(row => (row.current?.entered ?? 0) > 0).length;
+  const hasUserFunnels = rows.some(row => row.funnel.configuration?.scope === "identified_user");
+  const hasSessionFunnels = !hasUserFunnels || rows.some(row => row.funnel.configuration?.scope !== "identified_user");
+  const withEntries = rows.filter(row => (row.current?.entered ?? 0) > 0).length;
 
   const gain = biggestGain(rows);
   const best = highestConversion(rows);
-  const thirdCell: StatBandCell = comparisonEnabled
+  const bestFigures = best && {
+    rate: formatRate(best.current!.conversion!),
+    count: best.current!.entered.toLocaleString(),
+  };
+  const conversionCell: StatBandCell = comparisonEnabled
     ? {
         id: "gain",
         icon: <TrendingUp className="h-3 w-3" />,
@@ -75,12 +85,11 @@ export function FunnelStatBand({
         label: t("Highest conversion"),
         value: best ? best.funnel.name : "—",
         title: best?.funnel.name,
-        sub: best
-          ? t("{rate} of {count} sessions convert", {
-              rate: formatRate(best.current!.conversion!),
-              count: best.current!.entered.toLocaleString(),
-            })
-          : "",
+        sub: !bestFigures
+          ? ""
+          : best?.funnel.configuration?.scope === "identified_user"
+            ? t("{rate} of {count} users convert", bestFigures)
+            : t("{rate} of {count} sessions convert", bestFigures),
       };
 
   const leak = biggestDropOff(rows);
@@ -92,7 +101,17 @@ export function FunnelStatBand({
       })
     : null;
 
-  const cells: StatBandCell[] = [
+  function entryCell(label: string, entered?: number, previous?: number): StatBandCell {
+    return {
+      icon: <LogIn className="h-3 w-3" />,
+      label,
+      value: entered?.toLocaleString() ?? "—",
+      delta: percentDelta(entered, previous),
+      sub: previous === undefined ? "" : t("{count} in the comparison period", { count: previous.toLocaleString() }),
+    };
+  }
+
+  const cells = [
     {
       icon: <Funnel className="h-3 w-3" />,
       label: t("Funnels tracked"),
@@ -107,28 +126,19 @@ export function FunnelStatBand({
                 improved: String(moves.improved),
                 declined: String(moves.declined),
               })
-            : t("{count} with sessions in this period", { count: String(withSessions) }),
+            : t("{count} with entries in this period", { count: String(withEntries) }),
     },
-    {
-      icon: <LogIn className="h-3 w-3" />,
-      label: t("Sessions entering any funnel"),
-      // No figure is not zero: the summary may have failed to load.
-      value: sessionsEntered === undefined ? "—" : sessionsEntered.toLocaleString(),
-      delta: percentDelta(sessionsEntered, previousSessionsEntered),
-      sub:
-        previousSessionsEntered === undefined
-          ? ""
-          : t("{count} in the comparison period", { count: previousSessionsEntered.toLocaleString() }),
-    },
-    thirdCell,
+    hasSessionFunnels && entryCell(t("Sessions entering any funnel"), sessionsEntered, previousSessionsEntered),
+    hasUserFunnels && entryCell(t("Identified users entering any funnel"), usersEntered, previousUsersEntered),
+    conversionCell,
     {
       icon: <ArrowDownRight className="h-3 w-3" />,
       label: t("Biggest drop-off"),
       value: leak ? formatRate(leak.rate) : "—",
       // The sentence is long for a narrow cell; the hover text keeps it whole.
-      sub: leakText ? <span title={leakText}>{leakText}</span> : hasFigures ? t("No sessions lost between steps") : "",
+      sub: leakText ? <span title={leakText}>{leakText}</span> : hasFigures ? t("No drop-offs between steps") : "",
     },
   ];
 
-  return <StatBand cells={cells} isLoading={isLoading} columns={4} />;
+  return <StatBand cells={cells} isLoading={isLoading} />;
 }

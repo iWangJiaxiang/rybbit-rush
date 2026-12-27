@@ -1,9 +1,10 @@
 "use client";
 
+import type { FunnelConfiguration } from "@rybbit/shared";
 import { useExtracted } from "next-intl";
 import { useState } from "react";
 import { FunnelStep, hasIncompleteSteps } from "@/api/analytics/endpoints";
-import { useGetFunnel, useSaveFunnel } from "@/api/analytics/hooks/funnels/useGetFunnel";
+import { useSaveFunnel } from "@/api/analytics/hooks/funnels/useGetFunnel";
 import { Dialog, DialogContentFullScreen } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/sonner";
 import { FunnelForm } from "../../funnels/components/FunnelForm";
@@ -15,14 +16,12 @@ function FunnelEditor({ path, onClose }: { path: string[]; onClose: () => void }
   const [steps, setSteps] = useState<FunnelStep[]>(() => stepsFromPath(path));
   const [name, setName] = useState(() => path.join(" > "));
 
-  // Drives the live preview, as in the funnels page's own editor.
-  const { data, isError, error, isLoading } = useGetFunnel(hasIncompleteSteps(steps) ? undefined : { steps }, true);
   const { mutate: saveFunnel, isPending: isSaving } = useSaveFunnel();
 
-  const save = () => {
+  const save = (configuration: FunnelConfiguration) => {
     if (!name.trim() || hasIncompleteSteps(steps)) return;
     saveFunnel(
-      { steps, name },
+      { steps, name, configuration },
       {
         onSuccess: () => {
           onClose();
@@ -47,10 +46,6 @@ function FunnelEditor({ path, onClose }: { path: string[]; onClose: () => void }
       onCancel={onClose}
       saveButtonText={t("Save Funnel")}
       isSaving={isSaving}
-      isError={isError}
-      isPending={isLoading}
-      error={error}
-      funnelData={data}
     />
   );
 }

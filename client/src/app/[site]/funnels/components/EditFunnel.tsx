@@ -1,10 +1,11 @@
 "use client";
 
+import type { FunnelConfiguration } from "@rybbit/shared";
 import { useExtracted } from "next-intl";
 import { Dialog, DialogContentFullScreen } from "@/components/ui/dialog";
 import { useState } from "react";
 import { toast } from "@/components/ui/sonner";
-import { useGetFunnel, useSaveFunnel } from "../../../../api/analytics/hooks/funnels/useGetFunnel";
+import { useSaveFunnel } from "../../../../api/analytics/hooks/funnels/useGetFunnel";
 import { FunnelStep, hasIncompleteSteps, SavedFunnel } from "../../../../api/analytics/endpoints";
 import { FunnelForm } from "./FunnelForm";
 
@@ -23,25 +24,17 @@ export function EditFunnelDialog({ funnel, isOpen, onClose, isCloneMode = false 
   // Funnel name - initialized from funnel, with "(Copy)" suffix for clone mode
   const [name, setName] = useState(isCloneMode ? `${funnel.name} (Copy)` : funnel.name);
 
-  // Funnel analysis query (drives the live preview)
-  const {
-    data,
-    isError,
-    error,
-    isLoading: isPending,
-  } = useGetFunnel(hasIncompleteSteps(steps) ? undefined : { steps }, true);
-
-  // Funnel save mutation
   const { mutate: saveFunnel, isPending: isSaving } = useSaveFunnel();
 
   // Update or clone funnel (the save button is disabled while invalid)
-  const handleUpdateFunnel = () => {
+  const handleUpdateFunnel = (configuration: FunnelConfiguration) => {
     if (!name.trim() || hasIncompleteSteps(steps)) return;
 
     saveFunnel(
       {
         steps,
         name,
+        configuration,
         reportId: isCloneMode ? undefined : funnel.id,
       },
       {
@@ -76,14 +69,11 @@ export function EditFunnelDialog({ funnel, isOpen, onClose, isCloneMode = false 
           setName={setName}
           steps={steps}
           setSteps={setSteps}
+          initialConfiguration={funnel.configuration}
           onSave={handleUpdateFunnel}
           onCancel={onClose}
           saveButtonText={isCloneMode ? t("Clone Funnel") : t("Update Funnel")}
           isSaving={isSaving}
-          isError={isError}
-          isPending={isPending}
-          error={error}
-          funnelData={data}
         />
       </DialogContentFullScreen>
     </Dialog>

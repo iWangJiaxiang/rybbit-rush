@@ -1,4 +1,4 @@
-import { FilterParams } from "@rybbit/shared";
+import { FilterParams, FunnelConfiguration } from "@rybbit/shared";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { enrichWithTraits } from "../utils/utils.js";
@@ -14,8 +14,11 @@ import {
   MAX_FUNNEL_STEPS,
   parseFunnelSteps,
 } from "./funnelSteps.js";
+import { INVALID_FUNNEL_CONFIGURATION, parseFunnelConfiguration } from "./funnelConfiguration.js";
+import { buildFunnelProgress } from "./funnelProgress.js";
 
 type Funnel = {
+  configuration?: FunnelConfiguration;
   steps: FunnelStep[];
 };
 
@@ -36,12 +39,12 @@ export interface GetFunnelStepSessionsRequest {
 
 const replaysOnlySchema = z.enum(["true", "false"]).optional();
 
-export const buildFunnelStepSessionsQuery = (
+function buildSessionTargets(
   query: GetFunnelStepSessionsRequest["Querystring"],
   siteId: number,
   steps: FunnelStep[],
   stepNumber: number
-) => {
+) {
   const { mode } = query;
   const replaysOnly = query.replays_only === "true";
   const timeStatement = getTimeStatement(query);
@@ -126,10 +129,60 @@ export const buildFunnelStepSessionsQuery = (
     )`;
   }
 
-  // Build main query to aggregate session data
+  return { progress: stepCTEs.join(",\n"), targets: targetSessionsCTE };
+}
+
+function buildUserTargets(
+  query: GetFunnelStepSessionsRequest["Querystring"],
+  siteId: number,
+  steps: FunnelStep[],
+  stepNumber: number,
+  configuration: FunnelConfiguration
+) {
+  const dropped = query.mode === "dropped";
+  const requiredSteps = steps.slice(0, dropped ? stepNumber + 1 : stepNumber);
+  const { ctes, entryFilter } = buildFunnelProgress(query, siteId, [{ id: 0, steps: requiredSteps, configuration }]);
+  const stepTime = `progress.f0_t${stepNumber - 1}`;
+
+  // Show the session where this user first reached the selected step. A
+  // same-millisecond tie is resolved before filtering for available replays.
+  const targets = `
+    TargetSessions AS (
+      SELECT
+        events.identified_user_id AS identified_user_id,
+        min(events.session_id) AS session_id
+      FROM events
+      INNER JOIN SessionFunnels AS progress
+        ON events.identified_user_id = progress.identified_user_id
+        AND toUnixTimestamp64Milli(events.timestamp_ms) = ${stepTime}
+      WHERE site_id = {siteId:Int32}
+        ${getTimeStatement(query)}
+        AND ${stepTime} > 0
+        ${dropped ? `AND progress.f0_t${stepNumber} = 0` : ""}
+        AND (${buildFunnelStepCondition(steps[stepNumber - 1])})
+        ${stepNumber === 1 ? entryFilter : ""}
+      GROUP BY events.identified_user_id
+      ${query.replays_only === "true" ? "HAVING session_id IN (SELECT session_id FROM ReplaySessions)" : ""}
+    )`;
+  return { progress: ctes, targets };
+}
+
+export const buildFunnelStepSessionsQuery = (
+  query: GetFunnelStepSessionsRequest["Querystring"],
+  siteId: number,
+  steps: FunnelStep[],
+  stepNumber: number,
+  configuration: FunnelConfiguration = { scope: "session" }
+) => {
+  const byUser = configuration.scope === "identified_user";
+  const { progress, targets } = byUser
+    ? buildUserTargets(query, siteId, steps, stepNumber, configuration)
+    : buildSessionTargets(query, siteId, steps, stepNumber);
+  const timeStatement = getTimeStatement(query);
+
   return `
     WITH
-    ${stepCTEs.join(",\n")}
+    ${progress}
     ,
     -- Same rule as the sessions list: a replay with at least two recorded events
     ReplaySessions AS (
@@ -140,13 +193,13 @@ export const buildFunnelStepSessionsQuery = (
         AND event_count >= 2
     )
     ,
-    ${targetSessionsCTE}
+    ${targets}
     ,
     AggregatedSessions AS (
       SELECT
         e.session_id,
-        e.user_id,
-        argMax(e.identified_user_id, e.timestamp) AS identified_user_id,
+        ${byUser ? "argMax(e.user_id, e.timestamp_ms) AS user_id" : "e.user_id"},
+        ${byUser ? "e.identified_user_id" : "argMax(e.identified_user_id, e.timestamp) AS identified_user_id"},
         argMax(e.country, e.timestamp) AS country,
         argMax(e.region, e.timestamp) AS region,
         argMax(e.city, e.timestamp) AS city,
@@ -183,12 +236,13 @@ export const buildFunnelStepSessionsQuery = (
         argMax(e.tag, e.timestamp) AS tag
       FROM events e
       INNER JOIN TargetSessions ts ON e.session_id = ts.session_id
+        ${byUser ? "AND e.identified_user_id = ts.identified_user_id" : ""}
       WHERE
         e.site_id = {siteId:Int32}
         ${timeStatement}
       GROUP BY
         e.session_id,
-        e.user_id
+        ${byUser ? "e.identified_user_id" : "e.user_id"}
     )
     SELECT
       a.*,
@@ -214,6 +268,11 @@ export const getFunnelStepSessions = analyticsRoute<GetFunnelStepSessionsRequest
       return res.status(400).send({ error: INVALID_FUNNEL_STEPS_ERROR });
     }
 
+    const configuration = parseFunnelConfiguration(req.body.configuration);
+    if (!configuration) {
+      return res.status(400).send({ error: INVALID_FUNNEL_CONFIGURATION });
+    }
+
     if (isNaN(stepNumber) || stepNumber < 1 || stepNumber > steps.length) {
       return res.status(400).send({ error: "Invalid step number" });
     }
@@ -232,7 +291,7 @@ export const getFunnelStepSessions = analyticsRoute<GetFunnelStepSessionsRequest
     }
 
     const data = await runAnalyticsQuery<Omit<GetSessionsResponse[number], "traits">>({
-      query: buildFunnelStepSessionsQuery(req.query, Number(siteId), steps, stepNumber),
+      query: buildFunnelStepSessionsQuery(req.query, Number(siteId), steps, stepNumber, configuration),
       params: {
         siteId: Number(siteId),
         limit: limit || 25,

@@ -1,12 +1,13 @@
 "use client";
 
+import type { FunnelConfiguration } from "@rybbit/shared";
 import { useExtracted } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContentFullScreen, DialogTrigger } from "@/components/ui/dialog";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "@/components/ui/sonner";
-import { useGetFunnel, useSaveFunnel } from "../../../../api/analytics/hooks/funnels/useGetFunnel";
+import { useSaveFunnel } from "../../../../api/analytics/hooks/funnels/useGetFunnel";
 import { FunnelStep, hasIncompleteSteps } from "../../../../api/analytics/endpoints";
 import { FunnelForm } from "./FunnelForm";
 
@@ -25,23 +26,14 @@ export function CreateFunnelDialog() {
   // Funnel name
   const [name, setName] = useState("New Funnel");
 
-  // Funnel analysis query (drives the live preview)
-  const {
-    data,
-    isError,
-    error,
-    isLoading: isPending,
-  } = useGetFunnel(hasIncompleteSteps(steps) ? undefined : { steps }, true);
-
-  // Funnel save mutation
   const { mutate: saveFunnel, isPending: isSaving } = useSaveFunnel();
 
   // Save funnel configuration (the save button is disabled while invalid)
-  const handleSaveFunnel = () => {
+  const handleSaveFunnel = (configuration: FunnelConfiguration) => {
     if (!name.trim() || hasIncompleteSteps(steps)) return;
 
     saveFunnel(
-      { steps, name },
+      { steps, name, configuration },
       {
         onSuccess: () => {
           handleOpenChange(false);
@@ -89,10 +81,6 @@ export function CreateFunnelDialog() {
           onCancel={() => handleOpenChange(false)}
           saveButtonText={t("Save Funnel")}
           isSaving={isSaving}
-          isError={isError}
-          isPending={isPending}
-          error={error}
-          funnelData={data}
         />
       </DialogContentFullScreen>
     </Dialog>

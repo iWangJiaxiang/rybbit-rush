@@ -553,10 +553,11 @@ export const endpointCategories: EndpointCategory[] = [
         method: "POST",
         path: "/sites/:site/funnels/analyze",
         name: "Analyze Funnel",
-        description: "Analyzes funnel conversion data step-by-step",
+        description: "Counts sessions by default. Use identified_user with conversionWindowMinutes for cross-session conversions.",
         hasCommonParams: true,
         hasRequestBody: true,
         requestBodyExample: {
+          configuration: { scope: "session" },
           steps: [
             { type: "page", value: "/", name: "Homepage" },
             { type: "page", value: "/pricing", name: "Pricing" },
@@ -568,7 +569,7 @@ export const endpointCategories: EndpointCategory[] = [
         method: "POST",
         path: "/sites/:site/funnels/:stepNumber/sessions",
         name: "Get Funnel Step Sessions",
-        description: "Returns sessions that reached or dropped at a specific funnel step",
+        description: "Returns the matching sessions for a step. Pass the same configuration as the analysis.",
         hasCommonParams: true,
         pathParams: ["stepNumber"],
         specificParams: ["mode", "page", "limit"],
@@ -578,6 +579,7 @@ export const endpointCategories: EndpointCategory[] = [
         },
         hasRequestBody: true,
         requestBodyExample: {
+          configuration: { scope: "session" },
           steps: [
             { type: "page", value: "/", name: "Homepage" },
             { type: "page", value: "/pricing", name: "Pricing" },
@@ -592,6 +594,7 @@ export const endpointCategories: EndpointCategory[] = [
         hasCommonParams: false,
         hasRequestBody: true,
         requestBodyExample: {
+          configuration: { scope: "session" },
           name: "Conversion Funnel",
           steps: [
             { type: "page", value: "/", name: "Homepage" },

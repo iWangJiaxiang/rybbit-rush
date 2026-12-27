@@ -1,3 +1,4 @@
+import type { FunnelConfiguration } from "@rybbit/shared";
 import { Time } from "../../../../components/DateSelector/types";
 import { FUNNEL_PAGE_FILTERS } from "../../../../lib/filterGroups";
 import { getFilteredFilters } from "../../../../lib/store";
@@ -6,6 +7,7 @@ import { useAnalyticsQuery } from "../../useAnalyticsQuery";
 
 export function useGetFunnelStepSessions({
   steps,
+  configuration,
   stepNumber,
   siteId,
   time,
@@ -16,6 +18,7 @@ export function useGetFunnelStepSessions({
   enabled = false,
 }: {
   steps: FunnelStep[];
+  configuration?: FunnelConfiguration;
   stepNumber: number;
   siteId: number;
   time: Time;
@@ -38,7 +41,8 @@ export function useGetFunnelStepSessions({
     useFilters: filteredFilters.length > 0,
     customFilters: filteredFilters,
     params: { mode, page, limit, replays_only: replaysOnly ? "true" : undefined },
-    body: () => ({ steps }),
+    body: () => ({ steps, configuration }),
+    placeholder: false,
     enabled: !!steps && steps.length >= 2 && enabled,
   });
 }

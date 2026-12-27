@@ -138,8 +138,22 @@ def setup_reports(admin, site_id):
             {"type": "event", "value": "purchase"},
         ],
     }
-    if not admin.request(site_path + "/funnels")["data"]:
-        admin.request(site_path + "/funnels", funnel)
+    exposure_steps = [
+        {"type": "event", "value": "feature_flag_exposure", "name": "实验曝光"},
+        {"type": "event", "value": "purchase", "name": "购买"},
+    ]
+    saved_names = {item["name"] for item in admin.request(site_path + "/funnels")["data"]}
+    for definition in [
+        funnel,
+        {"name": "[模拟] 实验曝光到购买", "steps": exposure_steps},
+        {
+            "name": "[模拟] 跨会话购买",
+            "steps": exposure_steps,
+            "configuration": {"scope": "identified_user", "conversionWindowMinutes": 30 * 24 * 60},
+        },
+    ]:
+        if definition["name"] not in saved_names:
+            admin.request(site_path + "/funnels", definition)
 
     goals = admin.request(site_path + "/goals")["data"]
     goal = next((goal for goal in goals if goal["name"] == "[模拟] 购买会员"), None)

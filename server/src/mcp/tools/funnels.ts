@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { funnelConfigurationSchema } from "../../api/analytics/funnels/funnelConfiguration.js";
 import { RybbitApiClient } from "../apiClient.js";
 import { filtersInput, funnelStepInput, siteIdInput, timeInputs } from "../inputs.js";
 import {
@@ -13,6 +14,10 @@ import {
   type ScopeCheck, type ToolGuard,
 } from "./shared.js";
 
+const configurationInput = funnelConfigurationSchema.optional().describe(
+  "Defaults to session. For identified_user, set conversionWindowMinutes (1–525600) from the first qualifying entry in the report period. Anonymous events are excluded."
+);
+
 const funnelsOutput = z.object({ data: looseRows.optional() }).passthrough();
 
 const funnelStepResult = z
@@ -20,6 +25,7 @@ const funnelStepResult = z
     step_number: z.number(),
     step_name: z.string(),
     sessions: z.number(),
+    users: z.number(),
     /** Deprecated alias of `sessions`. */
     visitors: z.number().optional(),
     // null (ClickHouse NaN) when the step it divides by had no sessions.
@@ -53,9 +59,10 @@ export function registerFunnelTools(server: McpServer, api: RybbitApiClient, gua
     {
       title: "Analyze funnel",
       description:
-        "Compute a conversion funnel over ordered steps (pages, custom events, or autocaptured interactions). Returns per-step sessions (funnels are session-scoped), conversion_rate, and dropoff_rate. Does not save anything; use save_funnel to persist a definition.",
+        "Compute a conversion funnel over ordered steps (pages, custom events, or autocaptured interactions). Returns per-step sessions or distinct identified users, conversion_rate, and dropoff_rate. Does not save anything; use save_funnel to persist a definition.",
       inputSchema: {
         site_id: siteIdInput,
+        configuration: configurationInput,
         steps: z.array(funnelStepInput).min(2).max(10).describe("Ordered funnel steps, first to last"),
         ...timeInputs,
         filters: filtersInput,
@@ -63,8 +70,8 @@ export function registerFunnelTools(server: McpServer, api: RybbitApiClient, gua
       outputSchema: analyzeFunnelOutput,
       annotations: readOnly,
     },
-    guard(async ({ site_id, steps, ...rest }) =>
-      ok(await api.call("POST", `/sites/${site_id}/funnels/analyze`, { query: siteQuery(rest), body: { steps } }))
+    guard(async ({ site_id, steps, configuration, ...rest }) =>
+      ok(await api.call("POST", `/sites/${site_id}/funnels/analyze`, { query: siteQuery(rest), body: { steps, configuration } }))
     )
   );
 
@@ -78,14 +85,15 @@ export function registerFunnelTools(server: McpServer, api: RybbitApiClient, gua
       inputSchema: {
         site_id: siteIdInput,
         name: z.string().min(1).describe("Display name for the saved funnel"),
+        configuration: configurationInput,
         steps: z.array(funnelStepInput).min(2).describe("Ordered funnel steps, first to last"),
         funnel_id: z.number().int().positive().optional().describe("Pass a funnel id from get_funnels to update it in place"),
       },
       outputSchema: saveFunnelOutput,
       annotations: writeTool,
     },
-    guard(async ({ site_id, name, steps, funnel_id }) =>
-      ok(await api.call("POST", `/sites/${site_id}/funnels`, { body: { name, steps, reportId: funnel_id } }))
+    guard(async ({ site_id, name, steps, configuration, funnel_id }) =>
+      ok(await api.call("POST", `/sites/${site_id}/funnels`, { body: { name, steps, configuration, reportId: funnel_id } }))
     )
   );
 

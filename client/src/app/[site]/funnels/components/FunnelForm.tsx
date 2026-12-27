@@ -1,3 +1,6 @@
+import { FunnelConfiguration, MAX_FUNNEL_WINDOW_MINUTES } from "@rybbit/shared";
+import { useDebounce } from "@uidotdev/usehooks";
+import { useGetFunnel } from "@/api/analytics/hooks/funnels/useGetFunnel";
 import { useExtracted } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
@@ -9,12 +12,7 @@ import { Reorder, useDragControls } from "framer-motion";
 import round from "lodash/round";
 import { ChevronDown, ChevronUp, Funnel as FunnelIcon, GripVertical, Plus, Save, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-  FunnelResponse,
-  FunnelStep,
-  FunnelStepType,
-  hasIncompleteSteps,
-} from "../../../../api/analytics/endpoints";
+import { FunnelStep, FunnelStepType, hasIncompleteSteps } from "../../../../api/analytics/endpoints";
 import { useAutocaptureValuesByType } from "../../../../api/analytics/hooks/events/useAutocaptureValues";
 import { useMetric } from "../../../../api/analytics/hooks/useGetMetric";
 import { ThreeDotLoader } from "../../../../components/Loaders";
@@ -24,7 +22,7 @@ import { EventTypeIcon } from "../../../../components/EventIcons";
 import { EventTrackingNotice } from "../../../../components/EventTrackingNotice";
 import { isAutocaptureTargetType, targetTypeToEventType } from "../../../../lib/events";
 import { Funnel } from "./Funnel";
-import { metricsFromAnalysis } from "./funnelMetrics";
+import { metricsFromAnalysis, minutesPerUnit, windowUnit } from "./funnelMetrics";
 
 const URL_PATTERN = /^(https?:\/\/|www\.|[a-zA-Z0-9-]+\.[a-zA-Z]{2,}\/)/i;
 
@@ -36,14 +34,11 @@ interface FunnelFormProps {
   setName: (name: string) => void;
   steps: FunnelStep[];
   setSteps: (steps: FunnelStep[]) => void;
-  onSave: () => void;
+  initialConfiguration?: FunnelConfiguration;
+  onSave: (configuration: FunnelConfiguration) => void;
   onCancel: () => void;
   saveButtonText: string;
   isSaving: boolean;
-  isError: boolean;
-  isPending: boolean;
-  error: unknown;
-  funnelData?: FunnelResponse[];
 }
 
 interface StepCardProps {
@@ -148,7 +143,9 @@ function StepCard({
           className={cn("w-full", urlError && "border-red-500 dark:border-red-500")}
           onChange={e => onFieldChange("value", e.target.value)}
         />
-        {urlError && <p className="mt-1 text-xs text-red-500">{t("Enter a path (e.g., /checkout), not a full URL.")}</p>}
+        {urlError && (
+          <p className="mt-1 text-xs text-red-500">{t("Enter a path (e.g., /checkout), not a full URL.")}</p>
+        )}
         <EventTrackingNotice type={step.type} className="mt-2" />
       </div>
 
@@ -249,12 +246,26 @@ export function FunnelForm({
   onCancel,
   saveButtonText,
   isSaving,
-  isError,
-  isPending,
-  error,
-  funnelData,
+  initialConfiguration,
 }: FunnelFormProps) {
   const t = useExtracted();
+
+  const initialWindow =
+    initialConfiguration?.scope === "identified_user"
+      ? initialConfiguration.conversionWindowMinutes
+      : 7 * minutesPerUnit.day;
+  const [scope, setScope] = useState(initialConfiguration?.scope ?? "session");
+  const initialUnit = windowUnit(initialWindow);
+  const [unit, setUnit] = useState(initialUnit);
+  const [amount, setAmount] = useState(String(initialWindow / minutesPerUnit[initialUnit]));
+  const maximum = MAX_FUNNEL_WINDOW_MINUTES / minutesPerUnit[unit];
+
+  const configuration = useMemo<FunnelConfiguration | null>(() => {
+    if (scope === "session") return { scope };
+    const quantity = Number(amount);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > maximum) return null;
+    return { scope, conversionWindowMinutes: quantity * minutesPerUnit[unit] };
+  }, [scope, amount, unit, maximum]);
 
   const stepTypeLabels: Record<FunnelStepType, string> = {
     page: t("Path"),
@@ -309,14 +320,18 @@ export function FunnelForm({
   const [stepIds, setStepIds] = useState<string[]>(() => steps.map((_, i) => `step-${Date.now()}-${i}`));
 
   // Derive which page-type steps have URL values
-  const stepUrlErrors = useMemo(
-    () => steps.map(step => step.type === "page" && URL_PATTERN.test(step.value)),
-    [steps]
-  );
+  const stepUrlErrors = useMemo(() => steps.map(step => step.type === "page" && URL_PATTERN.test(step.value)), [steps]);
   const hasUrlErrors = stepUrlErrors.some(Boolean);
 
   const hasIncomplete = hasIncompleteSteps(steps);
-  const canSave = !!name.trim() && !hasIncomplete && !hasUrlErrors && !isSaving;
+  const canSave = !!name.trim() && !hasIncomplete && !hasUrlErrors && !isSaving && !!configuration;
+  const preview = useMemo(
+    () => (configuration && !hasIncomplete && !hasUrlErrors ? { steps, configuration } : undefined),
+    [steps, configuration, hasIncomplete, hasUrlErrors]
+  );
+  const debounced = useDebounce(preview, 500);
+  // Hide the old counts while the selected scope, window or steps change.
+  const { data: funnelData, isError, error } = useGetFunnel(preview === debounced ? preview : undefined);
 
   // Fetch suggestions for paths, events, and hostnames
   const { data: pathsData } = useMetric({
@@ -496,14 +511,14 @@ export function FunnelForm({
     setExpandedSteps(newExpandedSteps);
   };
 
-  const overallConversion =
-    !hasIncomplete && funnelData?.length ? round(funnelData[funnelData.length - 1].conversion_rate, 2) : null;
+  const finalRate = funnelData?.at(-1)?.conversion_rate;
+  const overallConversion = finalRate == null ? null : round(finalRate, 2);
 
-  let funnelArea = null;
-  if (funnelData && funnelData.length) {
+  let funnelArea;
+  if (configuration && funnelData?.length) {
     funnelArea = (
       <div className="pt-3">
-        <Funnel steps={steps} metrics={metricsFromAnalysis(funnelData)} />
+        <Funnel steps={steps} configuration={configuration} metrics={metricsFromAnalysis(funnelData)} />
       </div>
     );
   } else {
@@ -524,15 +539,7 @@ export function FunnelForm({
     );
   }
 
-  if (isPending) {
-    funnelArea = (
-      <div className="flex flex-1 items-center justify-center py-16">
-        <ThreeDotLoader />
-      </div>
-    );
-  }
-
-  if (hasIncomplete) {
+  if (!preview) {
     funnelArea = (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 py-16 text-center">
         <FunnelIcon className="h-8 w-8 text-neutral-300 dark:text-neutral-700" />
@@ -550,7 +557,7 @@ export function FunnelForm({
           <Button variant="outline" onClick={onCancel}>
             {t("Cancel")}
           </Button>
-          <Button onClick={onSave} disabled={!canSave} variant="success">
+          <Button onClick={() => configuration && onSave(configuration)} disabled={!canSave} variant="success">
             <Save className="h-4 w-4" />
             {isSaving ? t("Saving...") : saveButtonText}
           </Button>
@@ -572,6 +579,62 @@ export function FunnelForm({
                 onChange={e => setName(e.target.value)}
                 placeholder={t("Enter funnel name")}
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="funnel-scope">{t("Count by")}</Label>
+              <Select value={scope} onValueChange={value => setScope(value === "identified_user" ? value : "session")}>
+                <SelectTrigger id="funnel-scope">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="session">{t("Sessions")}</SelectItem>
+                  <SelectItem value="identified_user">{t("Identified users")}</SelectItem>
+                </SelectContent>
+              </Select>
+              {scope === "session" ? (
+                <p className="text-xs text-muted-foreground">{t("Steps in order within one session")}</p>
+              ) : (
+                <>
+                  <Label htmlFor="funnel-window" className="block pt-2">
+                    {t("Conversion window")}
+                  </Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="funnel-window"
+                      type="number"
+                      min={1}
+                      max={maximum}
+                      step={1}
+                      value={amount}
+                      onChange={event => setAmount(event.target.value)}
+                      aria-invalid={!configuration}
+                      aria-describedby="funnel-window-help"
+                    />
+                    <Select value={unit} onValueChange={value => setUnit(value as keyof typeof minutesPerUnit)}>
+                      <SelectTrigger className="w-36 shrink-0" aria-label={t("Time unit")}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="minute">{t("Minutes")}</SelectItem>
+                        <SelectItem value="hour">{t("Hours")}</SelectItem>
+                        <SelectItem value="day">{t("Days")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <p id="funnel-window-help" className="text-xs leading-relaxed text-muted-foreground">
+                    {configuration ? (
+                      t(
+                        "Each identified user counts once across sessions. The window starts at their first matching entry. All steps must fall within the selected dates."
+                      )
+                    ) : (
+                      <span role="alert" className="text-red-500">
+                        {t("Enter a whole number from 1 to {max}.", { max: String(maximum) })}
+                      </span>
+                    )}
+                  </p>
+                </>
+              )}
             </div>
 
             <div className="space-y-2 max-h-[calc(100vh-300px)] overflow-y-auto">

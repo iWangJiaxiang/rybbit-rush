@@ -1,4 +1,4 @@
-import { FilterParams } from "@rybbit/shared";
+import { FilterParams, FunnelConfiguration } from "@rybbit/shared";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { getTimeStatement } from "../utils/timeWindow.js";
 import { AnalyticsQueryError, runAnalyticsQuery } from "../utils/analyticsQuery.js";
@@ -11,15 +11,18 @@ import {
   MAX_FUNNEL_STEPS,
   parseFunnelSteps,
 } from "./funnelSteps.js";
+import { INVALID_FUNNEL_CONFIGURATION, parseFunnelConfiguration } from "./funnelConfiguration.js";
+import { buildFunnelSummaryQuery, toCount } from "./funnelProgress.js";
 
 type Funnel = {
+  configuration?: FunnelConfiguration;
   steps: FunnelStep[];
 };
 
 type FunnelResponse = {
   step_number: number;
   step_name: string;
-  /** Sessions that reached this step. Funnels are session-scoped, not person-scoped. */
+  /** Sessions that reached this step in a session funnel. */
   sessions: number;
   conversion_rate: number;
   dropoff_rate: number;
@@ -137,7 +140,29 @@ export async function getFunnel(
     return reply.status(400).send({ error: INVALID_FUNNEL_STEPS_ERROR });
   }
 
+  const configuration = parseFunnelConfiguration(request.body.configuration);
+  if (!configuration) {
+    return reply.status(400).send({ error: INVALID_FUNNEL_CONFIGURATION });
+  }
+
   try {
+    if (configuration.scope === "identified_user") {
+      const [row] = await runAnalyticsQuery<Record<string, unknown>>({
+        query: buildFunnelSummaryQuery(request.query, Number(siteId), [{ id: 0, steps, configuration }]),
+        params: { siteId: Number(siteId) },
+      });
+      const counts = steps.map((_, index) => toCount(row?.[`f0_users${index}`]));
+      const percent = (part: number, total: number) => (total > 0 ? Math.round((part * 10000) / total) / 100 : null);
+      const data = steps.map((step, index) => ({
+        step_number: index + 1,
+        step_name: step.name || step.value,
+        users: counts[index],
+        conversion_rate: percent(counts[index], counts[0]),
+        dropoff_rate: index === 0 ? 0 : percent(counts[index - 1] - counts[index], counts[index - 1]),
+      }));
+      return reply.send({ data });
+    }
+
     const data = await runAnalyticsQuery<FunnelResponse>({
       query: buildFunnelQuery(request.query, Number(siteId), steps),
       params: {

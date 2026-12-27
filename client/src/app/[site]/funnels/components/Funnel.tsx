@@ -1,5 +1,6 @@
 "use client";
 
+import type { FunnelConfiguration } from "@rybbit/shared";
 import { Clock, Rewind, Target, Video, X } from "lucide-react";
 import { useExtracted } from "next-intl";
 import Link from "next/link";
@@ -51,11 +52,13 @@ const samePanel = (a: SessionsPanel | null, b: SessionsPanel) =>
 
 function StepSessions({
   steps,
+  configuration,
   panel,
   title,
   onClose,
 }: {
   steps: FunnelStep[];
+  configuration?: FunnelConfiguration;
   panel: SessionsPanel;
   title: string;
   onClose: () => void;
@@ -67,6 +70,7 @@ function StepSessions({
 
   const { data, isLoading, isError, refetch } = useGetFunnelStepSessions({
     steps,
+    configuration,
     stepNumber: panel.stepIndex + 1,
     siteId: Number(site),
     time,
@@ -86,6 +90,9 @@ function StepSessions({
 
   return (
     <div className="my-2 rounded-lg border border-neutral-100 p-3 dark:border-neutral-800 @2xl:ml-9">
+      {configuration?.scope === "identified_user" && (
+        <p className={cn("mb-2 text-xs", MUTED)}>{t("One session per user, where they first reached this step.")}</p>
+      )}
       <SessionsList
         sessions={sessions.slice(0, LIMIT)}
         isLoading={isLoading}
@@ -113,13 +120,13 @@ function StepSessions({
 function StepBar({ step, isFirst }: { step: StepMetrics; isFirst: boolean }) {
   return (
     <div className="relative col-span-2 col-start-2 row-start-2 mt-1 h-8 overflow-hidden rounded-md bg-neutral-100 dark:bg-neutral-800 @2xl:col-span-1 @2xl:col-start-auto @2xl:row-start-auto @2xl:mt-0">
-      {!isFirst && step.sessions > 0 && (
+      {!isFirst && step.count > 0 && (
         <div
           className={cn("absolute inset-y-0 left-0 rounded-md", HATCH)}
           style={{ width: `${(step.fromPrevious * 100).toFixed(2)}%` }}
         />
       )}
-      {step.sessions > 0 && (
+      {step.count > 0 && (
         <div
           className={cn("absolute inset-y-0 left-0 rounded-md", SOLID)}
           style={{ width: `${Math.max(0.5, step.ofStart * 100).toFixed(2)}%` }}
@@ -141,6 +148,7 @@ function MedianTime({ seconds, children }: { seconds: number | null; children: (
 
 export interface FunnelProps {
   steps: FunnelStep[];
+  configuration?: FunnelConfiguration;
   /** The selected period. */
   metrics: FunnelMetrics;
   /** The comparison period. Step and conversion deltas are drawn against it. */
@@ -158,8 +166,9 @@ export interface FunnelProps {
  * on, and how many left at that step and how long the rest took, stated on the
  * line under the step they belong to. Every count opens the sessions behind it.
  */
-export function Funnel({ steps, metrics, previous, comparisonLabel, goal, actions }: FunnelProps) {
+export function Funnel({ steps, configuration, metrics, previous, comparisonLabel, goal, actions }: FunnelProps) {
   const t = useExtracted();
+  const byUser = configuration?.scope === "identified_user";
   const typeLabels = useStepTypeLabels();
   const replayAvailable = useReplayAvailable();
   const [panel, setPanel] = useState<SessionsPanel | null>(null);
@@ -232,6 +241,7 @@ export function Funnel({ steps, metrics, previous, comparisonLabel, goal, action
       <StepSessions
         key={`${stepIndex}-${mode}-${panel.replaysOnly}`}
         steps={steps}
+        configuration={configuration}
         panel={panel}
         title={panelTitle(panel)}
         onClose={() => setPanel(null)}
@@ -243,8 +253,8 @@ export function Funnel({ steps, metrics, previous, comparisonLabel, goal, action
       <div className={cn(STEP_GRID, "hidden pb-1 text-xs @2xl:grid", MUTED)}>
         <div />
         <div>{t("Step")}</div>
-        <div>{t("Sessions that reached it")}</div>
-        <div className="text-right">{t("Sessions")}</div>
+        <div>{byUser ? t("Users who reached it") : t("Sessions that reached it")}</div>
+        <div className="text-right">{byUser ? t("Users") : t("Sessions")}</div>
         <div className="text-right">{t("Of start")}</div>
       </div>
 
@@ -275,7 +285,7 @@ export function Funnel({ steps, metrics, previous, comparisonLabel, goal, action
             <StepBar step={step} isFirst={index === 0} />
             <div className="flex flex-col items-end @2xl:contents">
               <div className="text-right text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
-                {step.sessions.toLocaleString()}
+                {step.count.toLocaleString()}
               </div>
               <div className={cn("text-right text-xs tabular-nums @2xl:text-sm", MUTED)}>
                 {metrics.entered > 0 ? formatRate(step.ofStart) : "—"}

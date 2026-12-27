@@ -1,3 +1,4 @@
+import { FunnelConfiguration } from "@rybbit/shared";
 import { eq } from "drizzle-orm";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { db } from "../../../db/postgres/postgres.js";
@@ -5,8 +6,10 @@ import { funnels as funnelsTable } from "../../../db/postgres/schema.js";
 import { getUserHasAccessToSite } from "../../../lib/auth-utils.js";
 import { isAutocaptureTargetType } from "../utils/eventConditions.js";
 import { FunnelStep, INVALID_FUNNEL_STEPS_ERROR, MAX_FUNNEL_STEPS, parseFunnelSteps } from "./funnelSteps.js";
+import { INVALID_FUNNEL_CONFIGURATION, parseFunnelConfiguration } from "./funnelConfiguration.js";
 
 type Funnel = {
+  configuration?: FunnelConfiguration;
   steps: FunnelStep[];
   name: string;
   reportId?: number; // Optional report ID for updates
@@ -29,6 +32,11 @@ export async function createFunnel(
   const steps = parseFunnelSteps(request.body?.steps, MAX_FUNNEL_STEPS);
   if (!steps) {
     return reply.status(400).send({ error: INVALID_FUNNEL_STEPS_ERROR });
+  }
+
+  const configuration = parseFunnelConfiguration(request.body.configuration);
+  if (!configuration) {
+    return reply.status(400).send({ error: INVALID_FUNNEL_CONFIGURATION });
   }
 
   // Reject unrecognized step types instead of silently matching them as custom events
@@ -68,13 +76,15 @@ export async function createFunnel(
         return reply.status(403).send({ error: "Funnel does not belong to this site" });
       }
 
-      // Update existing funnel
+      // A legacy editor updating just the steps must keep the saved scope and window.
+      const saved = existingFunnel.data as { configuration?: FunnelConfiguration } | null;
       result = await db
         .update(funnelsTable)
         .set({
           data: {
             name,
             steps,
+            configuration: request.body.configuration === undefined ? saved?.configuration : configuration,
           },
           updatedAt: new Date().toISOString(),
         })
@@ -94,6 +104,7 @@ export async function createFunnel(
           data: {
             name,
             steps,
+            configuration,
           },
         })
         .returning({ reportId: funnelsTable.reportId });

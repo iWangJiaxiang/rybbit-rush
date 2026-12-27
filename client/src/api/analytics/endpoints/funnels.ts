@@ -1,3 +1,4 @@
+import type { FunnelConfiguration, FunnelStepCount } from "@rybbit/shared";
 import type { AutocaptureTargetType } from "../../../lib/events";
 import { authedFetch } from "../../utils";
 import { CommonApiParams, PaginationParams } from "./types";
@@ -34,23 +35,24 @@ export function hasIncompleteSteps(steps: FunnelStep[]): boolean {
 // Funnel request type
 export type FunnelRequest = {
   steps: FunnelStep[];
+  configuration?: FunnelConfiguration;
   name?: string;
 };
 
 // Save funnel request type
 export type SaveFunnelRequest = {
   steps: FunnelStep[];
+  configuration?: FunnelConfiguration;
   name: string;
   reportId?: number;
 };
 
 // Funnel response type
-export type FunnelResponse = {
+export type FunnelResponse = FunnelStepCount & {
   step_number: number;
   step_name: string;
-  sessions: number;
-  conversion_rate: number;
-  dropoff_rate: number;
+  conversion_rate: number | null;
+  dropoff_rate: number | null;
 };
 
 // Saved funnel type
@@ -58,6 +60,7 @@ export interface SavedFunnel {
   id: number;
   name: string;
   steps: FunnelStep[];
+  configuration?: FunnelConfiguration;
   createdAt: string;
   updatedAt: string;
 }
@@ -65,12 +68,12 @@ export interface SavedFunnel {
 // One saved funnel over one period, from GET /sites/:site/funnels/summary
 export interface FunnelSummary {
   funnel_id: number;
-  steps: {
-    sessions: number;
+  configuration?: FunnelConfiguration;
+  steps: (FunnelStepCount & {
     // Median time from reaching this step to reaching the next; null on the
     // last step and when nobody continued
     median_seconds_to_next: number | null;
-  }[];
+  })[];
   // Median time from the first step to the last
   median_seconds_to_convert: number | null;
 }
@@ -78,6 +81,7 @@ export interface FunnelSummary {
 export interface FunnelSummariesResponse {
   // Distinct sessions that reached the first step of at least one saved funnel
   sessions_entered_any: number;
+  users_entered_any?: number;
   funnels: FunnelSummary[];
   // The site has more saved funnels than one summary covers
   truncated: boolean;
@@ -85,20 +89,18 @@ export interface FunnelSummariesResponse {
 
 export interface AnalyzeFunnelParams extends CommonApiParams {
   steps: FunnelStep[];
+  configuration?: FunnelConfiguration;
   name?: string;
 }
 
 export interface FunnelStepSessionsParams extends CommonApiParams, PaginationParams {
   steps: FunnelStep[];
+  configuration?: FunnelConfiguration;
   stepNumber: number;
   mode: "reached" | "dropped";
 }
 
-export interface SaveFunnelParams {
-  steps: FunnelStep[];
-  name: string;
-  reportId?: number;
-}
+export type SaveFunnelParams = SaveFunnelRequest;
 
 /**
  * Create or update a saved funnel
