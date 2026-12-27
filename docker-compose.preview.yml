@@ -27,6 +27,10 @@ services:
     environment:
       DISABLE_TELEMETRY: "true"
       CLOUD: "false"
+      ENABLE_WEB_VITALS: "true"
+      ENABLE_PAGES: "true"
+      ENABLE_BOTS: "true"
+      ENABLE_HEATMAPS: "true"
       MAPBOX_TOKEN: ""
       OPENROUTER_API_KEY: ""
   client:

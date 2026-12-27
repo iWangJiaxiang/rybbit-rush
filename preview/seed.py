@@ -223,6 +223,35 @@ def populate_history(site_ids):
     print(f"Loaded {len(rows)} marked events across {len(site_ids)} sites")
 
 
+def populate_bot_history(writer_id):
+    # Keep the detector's audit stream separate from normal events and funnel counts.
+    site_id = int(writer_id)
+    existing = clickhouse(f"""
+        SELECT count() FROM bot_events
+        WHERE site_id = {site_id} AND startsWith(session_id, 'preview-bot-')
+    """)
+    if int(existing):
+        return
+    clickhouse(f"""
+        INSERT INTO bot_events (
+            site_id, timestamp, session_id, user_id, hostname, pathname, country,
+            bot_name, bot_operator, bot_purpose, detected_ua_pattern, matched_ua_pattern
+        )
+        SELECT {site_id}, now() - toIntervalMinute(number * 59 + number % 17),
+               concat('preview-bot-', toString(number)), 'preview-synthetic',
+               'writer.example.test', arrayElement(['/', '/pricing', '/editor', '/docs'], number % 4 + 1),
+               'US', bot.1, bot.2, bot.3, true, bot.1
+        FROM (
+            SELECT number, arrayElement([
+                ('Googlebot', 'Google', 'search'), ('GPTBot', 'OpenAI', 'ai_training'),
+                ('OAI-SearchBot', 'OpenAI', 'ai_search'), ('ChatGPT-User', 'OpenAI', 'ai_agent'),
+                ('Bingbot', 'Microsoft', 'search'), ('ClaudeBot', 'Anthropic', 'ai_training')
+            ], cityHash64(number) % 6 + 1) AS bot
+            FROM numbers(720)
+        ) SETTINGS async_insert = 0
+    """)
+
+
 def main():
     check_target()
     with TemporaryDirectory() as directory:
@@ -236,6 +265,7 @@ def main():
             print(site["siteId"], site["name"])
         admin.request("auth/sign-out", {})
     populate_history([site["siteId"] for site in sites])
+    populate_bot_history(writer["siteId"])
 
 
 if __name__ == "__main__":
