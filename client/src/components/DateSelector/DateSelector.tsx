@@ -163,7 +163,10 @@ export function DateSelector({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size="sm">
+        <Button
+          size="sm"
+          className="max-sm:h-auto max-sm:min-h-8 max-sm:whitespace-normal max-sm:text-balance max-sm:py-1"
+        >
           <Calendar className="hidden sm:block w-4 h-4" />
           {getLabel(time)}
         </Button>

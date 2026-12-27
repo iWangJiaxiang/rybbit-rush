@@ -23,7 +23,7 @@ export function SubHeader({ availableFilters }: { availableFilters?: FilterParam
             <NewFilterButton availableFilters={availableFilters} />
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <LiveUserCount />
           <ShareExportButton />
           <DateSelector time={time} setTime={setTime} />
