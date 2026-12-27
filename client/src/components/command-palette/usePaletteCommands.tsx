@@ -125,9 +125,9 @@ export function usePaletteCommands(entityCommands: PaletteCommand[]): {
       ? []
       : [
           { route: "main", label: t("Main"), icon: <LayoutDashboard />, keywords: t("overview dashboard") },
-          { route: "pages", label: t("Pages"), icon: <File />, visible: IS_CLOUD },
+          { route: "pages", label: t("Pages"), icon: <File />, visible: IS_CLOUD || configs?.pagesEnabled === true },
           { route: "globe", label: t("Globe"), icon: <Globe2 />, keywords: t("map") },
-          { route: "bots", label: t("Bots"), icon: <Bot />, visible: IS_CLOUD },
+          { route: "bots", label: t("Bots"), icon: <Bot />, visible: IS_CLOUD || configs?.botsEnabled === true },
           { route: "sessions", label: t("Sessions"), icon: <Rewind /> },
           { route: "replay", label: t("Replay"), icon: <Video />, keywords: t("recordings"), visible: canReplay },
           { route: "users", label: t("Users"), icon: <User /> },

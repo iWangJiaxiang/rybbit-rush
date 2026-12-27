@@ -5,6 +5,8 @@ interface Configs {
   disableSignup: boolean;
   mapboxToken: string;
   liteDashboard: boolean;
+  botsEnabled: boolean;
+  pagesEnabled: boolean;
   webVitalsEnabled: boolean;
 }
 

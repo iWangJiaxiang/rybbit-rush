@@ -10,7 +10,7 @@ import { usePaletteOverlay } from "./store";
 const mocks = vi.hoisted(() => ({
   pathname: "/12/main",
   signedIn: true,
-  configs: { webVitalsEnabled: false },
+  configs: { webVitalsEnabled: false, pagesEnabled: false, botsEnabled: false },
   push: vi.fn(),
   setTheme: vi.fn(),
 }));
@@ -132,6 +132,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  mocks.configs = { webVitalsEnabled: false, pagesEnabled: false, botsEnabled: false };
   mocks.pathname = "/12/main";
   mocks.signedIn = true;
   vi.stubGlobal(
@@ -192,6 +193,15 @@ describe("CommandPalette", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("shows only the selected self-hosted analytics sections", async () => {
+    mocks.configs = { webVitalsEnabled: true, pagesEnabled: true, botsEnabled: false };
+    render(<CommandPalette />);
+    const names = optionNames(await openPalette());
+    expect(names).toContain("Pages, rybbit.com");
+    expect(names).toContain("Performance, rybbit.com");
+    expect(names).not.toContain("Bots, rybbit.com");
+  });
+
   it("lists the site's sections under the sidebar's rules, its goals and funnels, and the other sites", async () => {
     render(<CommandPalette />);
     const dialog = await openPalette();
@@ -199,8 +209,7 @@ describe("CommandPalette", () => {
 
     expect(names).toContain("Sessions, rybbit.com");
     expect(names).toContain("Main, rybbit.com, Current");
-    // Cloud-only sections stay hidden on a self-hosted build, as in the sidebar;
-    // Query is available everywhere.
+    // Optional self-hosted sections start hidden.
     expect(names).not.toContain("Pages, rybbit.com");
     expect(names).toContain("Query, rybbit.com");
     // The open site is not offered as a site to switch to.

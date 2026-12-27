@@ -89,7 +89,7 @@ function SidebarContent() {
           />
         </div>
         <SidebarComponents.SectionHeader>{t("Traffic")}</SidebarComponents.SectionHeader>
-        {IS_CLOUD && (
+        {(IS_CLOUD || configs?.pagesEnabled) && (
           <SidebarComponents.Item
             label={t("Pages")}
             active={isActiveTab("pages")}
@@ -103,7 +103,7 @@ function SidebarContent() {
           href={getTabPath("globe")}
           icon={<Globe2 className="w-4 h-4" />}
         />
-        {IS_CLOUD && (
+        {(IS_CLOUD || configs?.botsEnabled) && (
           <SidebarComponents.Item
             label={t("Bots")}
             active={isActiveTab("bots")}
