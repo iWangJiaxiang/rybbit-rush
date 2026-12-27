@@ -1,4 +1,5 @@
 import { FastifyReply, FastifyRequest } from "fastify";
+import { getGscClient, getGscRedirectUri } from "./config.js";
 import { GSCCallbackRequest } from "./types.js";
 import { gscConnections, sites } from "../../db/postgres/schema.js";
 import { eq } from "drizzle-orm";
@@ -67,9 +68,8 @@ export async function gscCallback(req: FastifyRequest<GSCCallbackRequest>, res: 
       return res.status(403).send({ error: "Access denied" });
     }
 
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${process.env.SERVER_URL}/api/gsc/callback`;
+    const { clientId, clientSecret } = getGscClient();
+    const redirectUri = getGscRedirectUri();
 
     if (!clientId || !clientSecret) {
       return res.status(500).send({ error: "Google OAuth not configured" });
@@ -78,6 +78,7 @@ export async function gscCallback(req: FastifyRequest<GSCCallbackRequest>, res: 
     // Exchange code for tokens
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
+      signal: AbortSignal.timeout(10_000),
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
       },
@@ -92,7 +93,7 @@ export async function gscCallback(req: FastifyRequest<GSCCallbackRequest>, res: 
 
     if (!tokenResponse.ok) {
       req.log.error(
-        { responseBody: await tokenResponse.text(), statusCode: tokenResponse.status },
+        { statusCode: tokenResponse.status },
         "GSC token exchange failed"
       );
       return res.redirect(`${process.env.BASE_URL}/error?message=Token exchange failed`);
@@ -104,7 +105,7 @@ export async function gscCallback(req: FastifyRequest<GSCCallbackRequest>, res: 
     const properties = await getGSCProperties(tokens.access_token, req.log);
 
     if (properties.length === 0) {
-      return res.redirect(`${process.env.CLIENT_URL}/error?message=No GSC properties found`);
+      return res.redirect(`${process.env.BASE_URL}/error?message=No GSC properties found`);
     }
 
     const expiresAt = new Date(Date.now() + tokens.expires_in * 1000);
@@ -154,11 +155,11 @@ export async function gscCallback(req: FastifyRequest<GSCCallbackRequest>, res: 
       return res.redirect(`${process.env.BASE_URL}/error?message=The site moved while connecting Search Console`);
     }
 
-    // Redirect to property selection page with properties as query params
+    // A fragment keeps the list of account properties out of server requests and referrers.
     const propertiesParam = encodeURIComponent(JSON.stringify(properties));
-    return res.redirect(`${process.env.BASE_URL}/${siteId}/gsc/select-property?properties=${propertiesParam}`);
-  } catch (error) {
-    req.log.error(error, "Error handling GSC callback");
+    return res.redirect(`${process.env.BASE_URL}/${siteId}/gsc/select-property#properties=${propertiesParam}`);
+  } catch {
+    req.log.error("Error handling GSC callback");
     return res.redirect(`${process.env.BASE_URL}/error?message=Callback failed`);
   }
 }

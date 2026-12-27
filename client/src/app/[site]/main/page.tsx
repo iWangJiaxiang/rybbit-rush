@@ -3,6 +3,8 @@ import { ReactNode } from "react";
 import { useGetLiveUserCount } from "../../../api/analytics/hooks/useGetLiveUserCount";
 import { useInView } from "../../../hooks/useInView";
 import { useSetPageTitle } from "../../../hooks/useSetPageTitle";
+import { useCanOnSite } from "@/hooks/usePermissions";
+import { useConfigs } from "@/lib/configs";
 import { IS_CLOUD, LITE_DASHBOARD } from "../../../lib/const";
 import { useStore } from "../../../lib/store";
 import { SubHeader } from "../components/SubHeader/SubHeader";
@@ -40,6 +42,8 @@ export default function MainPage() {
 
 function MainPageContent() {
   const { data } = useGetLiveUserCount(5);
+  const { configs } = useConfigs();
+  const canReadGsc = useCanOnSite("gsc:read");
 
   useSetPageTitle(`${data?.count ?? "…"} user${data?.count === 1 ? "" : "s"} online`);
 
@@ -89,7 +93,7 @@ function MainPageContent() {
         <LazySection>
           <Weekdays />
         </LazySection>
-        {IS_CLOUD && (
+        {(IS_CLOUD || (configs?.gscEnabled && canReadGsc)) && (
           <LazySection>
             <SearchConsole />
           </LazySection>

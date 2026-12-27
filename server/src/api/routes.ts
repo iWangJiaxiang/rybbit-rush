@@ -129,6 +129,7 @@ import {
   getFeatureFlags,
   updateFeatureFlag,
 } from "./featureFlags/index.js";
+import { isSelfHostedGscEnabled } from "./gsc/config.js";
 import { connectGSC, disconnectGSC, getGSCData, getGSCStatus, gscCallback, selectGSCProperty } from "./gsc/index.js";
 import { updateMemberSiteAccess } from "./memberAccess/index.js";
 import { listTeams, createTeam, updateTeam, deleteTeam } from "./teams/index.js";
@@ -313,7 +314,7 @@ const publicSitesRead = publicSite("sites:read");
 const publicReplayRead = publicSite("replay:read");
 // Search Console's `filters` param is its own {dimension, operator, expression}
 // shape, validated by the handler.
-const publicGscRead = site("gsc:read", { allowPublic: true, validateFilters: false });
+const gscRead = site("gsc:read", { allowPublic: IS_CLOUD, validateFilters: false });
 // Annotations validate their own optional start/end bounds (either may stand
 // alone), so the shared time validator is left off this chain.
 const publicAnnotationsRead = site("annotations:read", { allowPublic: true, validateTime: false });
@@ -611,13 +612,15 @@ async function userRoutes(fastify: FastifyInstance) {
 }
 
 async function gscRoutes(fastify: FastifyInstance) {
-  // GOOGLE SEARCH CONSOLE
+  // Local disconnection remains available even after the credentials are removed.
+  fastify.delete("/sites/:siteId/gsc/disconnect", site("gsc:write"), disconnectGSC);
+  if (!IS_CLOUD && !isSelfHostedGscEnabled()) return;
+
   fastify.get("/sites/:siteId/gsc/connect", site("gsc:write"), connectGSC);
   fastify.get("/gsc/callback", publicRoute, gscCallback); // Public - OAuth callback
-  fastify.get("/sites/:siteId/gsc/status", publicGscRead, getGSCStatus);
-  fastify.delete("/sites/:siteId/gsc/disconnect", site("gsc:write"), disconnectGSC);
+  fastify.get("/sites/:siteId/gsc/status", gscRead, getGSCStatus);
   fastify.post("/sites/:siteId/gsc/select-property", site("gsc:write"), selectGSCProperty);
-  fastify.get("/sites/:siteId/gsc/data", publicGscRead, getGSCData);
+  fastify.get("/sites/:siteId/gsc/data", gscRead, getGSCData);
 }
 
 async function stripeAdminRoutes(fastify: FastifyInstance) {

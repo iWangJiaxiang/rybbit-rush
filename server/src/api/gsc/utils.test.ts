@@ -307,6 +307,7 @@ describe("getGSCProperties", () => {
     expect(await getGSCProperties("token-123", loggerStub())).toEqual(["https://a.example/", "sc-domain:b.example"]);
     expect(fetchMock).toHaveBeenCalledWith("https://www.googleapis.com/webmasters/v3/sites", {
       headers: { Authorization: "Bearer token-123" },
+      signal: expect.any(AbortSignal),
     });
   });
 

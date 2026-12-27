@@ -2,14 +2,13 @@
 
 import { useExtracted } from "next-intl";
 import { useParams, useRouter } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/sonner";
 import { authedFetch } from "@/api/utils";
-import { useQueryState, parseAsJson } from "nuqs";
 
 function SelectGSCPropertyPageContent() {
   const t = useExtracted();
@@ -20,8 +19,25 @@ function SelectGSCPropertyPageContent() {
   const [selectedProperty, setSelectedProperty] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Parse properties from query params
-  const [properties] = useQueryState("properties", parseAsJson<string[]>(value => value as string[]).withDefault([]));
+  const [properties, setProperties] = useState<string[]>([]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    // Also accept a callback from an older backend during a rolling update.
+    const raw = new URLSearchParams(url.hash.slice(1)).get("properties") ?? url.searchParams.get("properties");
+    if (!raw) return;
+    url.hash = "";
+    url.searchParams.delete("properties");
+    window.history.replaceState(window.history.state, "", url);
+    try {
+      const values: unknown = JSON.parse(raw);
+      if (Array.isArray(values) && values.every(value => typeof value === "string")) {
+        setProperties(values);
+      }
+    } catch {
+      setProperties([]);
+    }
+  }, []);
 
   const handleSubmit = async () => {
     if (!selectedProperty) {

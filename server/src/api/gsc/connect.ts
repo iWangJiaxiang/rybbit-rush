@@ -1,4 +1,5 @@
 import { FastifyReply, FastifyRequest } from "fastify";
+import { getGscClient, getGscRedirectUri } from "./config.js";
 import { ConnectGSCRequest } from "./types.js";
 import { getSessionFromReq, getUserHasSitePermission } from "../../lib/auth-utils.js";
 import { signGSCState } from "./utils.js";
@@ -29,8 +30,8 @@ export async function connectGSC(req: FastifyRequest<ConnectGSCRequest>, res: Fa
       return res.status(401).send({ error: "Unauthorized" });
     }
 
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${process.env.SERVER_URL}/api/gsc/callback`;
+    const { clientId } = getGscClient();
+    const redirectUri = getGscRedirectUri();
 
     if (!clientId) {
       return res.status(500).send({ error: "Google OAuth not configured" });

@@ -1,9 +1,11 @@
 import crypto from "crypto";
 import type { FastifyBaseLogger } from "fastify";
+import { DateTime } from "luxon";
 import { db } from "../../db/postgres/postgres.js";
 import { gscConnections } from "../../db/postgres/schema.js";
 import { eq } from "drizzle-orm";
 import { SECRET } from "../../lib/const.js";
+import { getGscClient } from "./config.js";
 
 // How long a signed OAuth state remains valid (15 minutes).
 const GSC_STATE_TTL_MS = 15 * 60 * 1000;
@@ -85,7 +87,8 @@ export async function refreshGSCToken(siteId: number, requestLogger: FastifyBase
     }
 
     // Check if token is expired (with 5 minute buffer)
-    const expiresAt = new Date(connection.expiresAt);
+    // The timestamp column strips the zone from the UTC value written by toISOString().
+    const expiresAt = DateTime.fromISO(connection.expiresAt.replace(" ", "T"), { zone: "utc" }).toJSDate();
     const now = new Date();
     const fiveMinutesFromNow = new Date(now.getTime() + 5 * 60 * 1000);
 
@@ -95,14 +98,16 @@ export async function refreshGSCToken(siteId: number, requestLogger: FastifyBase
     }
 
     // Token is expired or about to expire, refresh it
+    const { clientId, clientSecret } = getGscClient();
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
+      signal: AbortSignal.timeout(10_000),
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: new URLSearchParams({
-        client_id: process.env.GOOGLE_CLIENT_ID!,
-        client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+        client_id: clientId!,
+        client_secret: clientSecret!,
         refresh_token: connection.refreshToken,
         grant_type: "refresh_token",
       }),
@@ -110,7 +115,7 @@ export async function refreshGSCToken(siteId: number, requestLogger: FastifyBase
 
     if (!tokenResponse.ok) {
       requestLogger.error(
-        { responseBody: await tokenResponse.text(), statusCode: tokenResponse.status },
+        { statusCode: tokenResponse.status },
         "Failed to refresh GSC token"
       );
       return null;
@@ -135,8 +140,8 @@ export async function refreshGSCToken(siteId: number, requestLogger: FastifyBase
     await db.update(gscConnections).set(updateData).where(eq(gscConnections.siteId, siteId));
 
     return tokens.access_token;
-  } catch (error) {
-    requestLogger.error(error, "Error refreshing GSC token");
+  } catch {
+    requestLogger.error("Error refreshing GSC token");
     return null;
   }
 }
@@ -147,6 +152,7 @@ export async function refreshGSCToken(siteId: number, requestLogger: FastifyBase
 export async function getGSCProperties(accessToken: string, requestLogger: FastifyBaseLogger): Promise<string[]> {
   try {
     const response = await fetch("https://www.googleapis.com/webmasters/v3/sites", {
+      signal: AbortSignal.timeout(10_000),
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
@@ -154,7 +160,7 @@ export async function getGSCProperties(accessToken: string, requestLogger: Fasti
 
     if (!response.ok) {
       requestLogger.error(
-        { responseBody: await response.text(), statusCode: response.status },
+        { statusCode: response.status },
         "Failed to fetch GSC properties"
       );
       return [];
@@ -162,8 +168,8 @@ export async function getGSCProperties(accessToken: string, requestLogger: Fasti
 
     const data = await response.json();
     return data.siteEntry?.map((site: { siteUrl: string }) => site.siteUrl) || [];
-  } catch (error) {
-    requestLogger.error(error, "Error fetching GSC properties");
+  } catch {
+    requestLogger.error("Error fetching GSC properties");
     return [];
   }
 }

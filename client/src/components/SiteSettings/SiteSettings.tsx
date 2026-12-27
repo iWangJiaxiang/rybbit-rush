@@ -37,6 +37,7 @@ import { UsageTab } from "./UsageTab";
 import { useGetSite } from "../../api/admin/hooks/useSites";
 import { useGetSitesFromOrg } from "../../api/admin/hooks/useSites";
 import { SiteResponse, updateSiteConfig } from "../../api/admin/endpoints";
+import { useConfigs } from "@/lib/configs";
 import { IS_CLOUD } from "../../lib/const";
 
 interface SiteSettingsProps {
@@ -107,6 +108,8 @@ function SiteSettingsInner({
   const t = useExtracted();
   // What the viewer may change here. Controls they can't use stay visible but disabled.
   const { can } = useSitePermissions(siteMetadata.siteId);
+  const { configs } = useConfigs();
+  const showIntegrations = IS_CLOUD || (configs?.gscEnabled && can("gsc:read"));
   const canConfigure = can("sites:configure");
 
   const [dialogOpen, setDialogOpen] = useState(initialOpen);
@@ -155,7 +158,7 @@ function SiteSettingsInner({
     { key: "general", label: t("General"), icon: Settings },
     { key: "tracking", label: t("Tracking"), icon: SlidersHorizontal },
     { key: "exclusions", label: t("Exclusions"), icon: Ban },
-    { key: "integrations", label: t("Integrations"), icon: Plug, hidden: !IS_CLOUD },
+    { key: "integrations", label: t("Integrations"), icon: Plug, hidden: !showIntegrations },
     { key: "script", label: isMobileSite ? t("React Native SDK") : t("Tracking Script"), icon: Code },
     { key: "widget-embeds", label: t("Widget Embeds"), icon: LayoutTemplate },
     { key: "dashboard-embed", label: t("Dashboard Embed"), icon: LayoutDashboard },
@@ -272,7 +275,7 @@ function SiteSettingsInner({
                 />
               )}
               {activeTab === "exclusions" && <ExclusionsTab siteId={siteMetadata.siteId} disabled={!canConfigure} />}
-              {activeTab === "integrations" && IS_CLOUD && (
+              {activeTab === "integrations" && showIntegrations && (
                 <IntegrationsTab disabled={!can("gsc:write")} siteId={siteMetadata.siteId} />
               )}
               {activeTab === "script" && (

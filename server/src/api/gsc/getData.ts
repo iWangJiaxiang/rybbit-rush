@@ -40,7 +40,7 @@ export async function getGSCData(req: FastifyRequest<GetGSCDataRequest>, res: Fa
     // Get connection
     const [connection] = await db.select().from(gscConnections).where(eq(gscConnections.siteId, numericSiteId));
 
-    if (!connection) {
+    if (!connection || connection.gscPropertyUrl === "PENDING_SELECTION") {
       return res.status(404).send({
         error:
           "GSC not connected for this site. Connect Google Search Console in the dashboard under Site settings > Integrations.",
@@ -58,6 +58,7 @@ export async function getGSCData(req: FastifyRequest<GetGSCDataRequest>, res: Fa
       `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(connection.gscPropertyUrl)}/searchAnalytics/query`,
       {
         method: "POST",
+        signal: AbortSignal.timeout(10_000),
         headers: {
           Authorization: `Bearer ${accessToken}`,
           "Content-Type": "application/json",
@@ -70,7 +71,7 @@ export async function getGSCData(req: FastifyRequest<GetGSCDataRequest>, res: Fa
       const errorText = await gscResponse.text();
       req.log.error({ responseBodyLength: errorText.length, statusCode: gscResponse.status }, "GSC request failed");
       const { status, error } = describeUpstreamError(gscResponse.status, errorText);
-      return res.status(status).send({ error, details: errorText });
+      return res.status(status).send({ error });
     }
 
     const data: GSCResponse = await gscResponse.json();
