@@ -1,5 +1,45 @@
 # 验收报告 · 2026-12-27 UTC
 
+## 第二轮开放 PR · 本地 `19342eec`
+
+本轮 [88 项逐条记录](OPEN-PRS.md)含 76 个新审 PR。以下是 23 项实际采纳和回放后续修复合并后的结果。生产实例、已有远程镜像和上游 PR 没有改动。
+
+| 项目 | 实际结果 |
+|---|---|
+| 类型与构建 | `corepack pnpm typecheck`、`corepack pnpm build` 通过。Next.js 生产构建、后端 tsc 和两个采集脚本完成。脚本与已提交产物一致。构建重新排列语言键，逐一核对 13 份 JSON 值完全相同，未提交排序变更 |
+| 测试 | 合计 **4,762 项**。共享库 2 文件 37 项，前端 153 文件 1,618 项，后端 200 文件 3,107 项。后端含独立 ClickHouse 集成用例。分项验证已含在内，不再次累加 |
+| 并发复测 | 前端两轮双进程均为 1,617/1,618。与构建同时运行时 FeatureFlagTable 删除失败弹窗超过 5 秒，另一次 ExportTab 未及时出现下载链接。各自单独 5/5 通过，单进程整套通过。没有修改超时或断言 |
+| 静态检查 | `git diff --check` 通过。`corepack pnpm lint` 返回 0，但仓库 ESLint 配置为空，不视为有效的规则覆盖。13 种语言各 2,835 键，繁中全部词条及其他语言新增的 SQL 词条已核对 ICU 参数和标签 |
+| Docker | 正式前后端 Dockerfile 的 `docker buildx build --check` 均无警告。独立 ClickHouse 与预览 Compose 配置解析通过。可用空间不足 0.6 GiB，vfs 后端基础镜像约 1.44 GB。仅在仓库外用 BuildKit 的独立应用文件阶段打包前后端 tar，未完成本轮全量运行镜像构建或多架构发布 |
+| 部署与重启 | 先保存隔离容器的前版应用文件，保留原依赖和独立卷，装入新产物并重启应用。登录页、健康接口恢复后核对前端 BUILD_ID、两个采集脚本和关键后端 JS 的校验值。六服务运行。重新创建容器前需完整重建镜像 |
+| 远程 CI | 再次查询 [社区流水线](https://github.com/iWangJiaxiang/rybbit-rush/actions/runs/52095673531)，8 个任务全部成功，仅对应 `730b1af7`。本轮没有远程 CI 或 GHCR 发布记录 |
+
+### 在独立环境复跑
+
+使用工作区锁文件及已安装依赖。在原有 `CLICKHOUSE_TEST_URL` 指向专用本机测试实例时运行。未指定此地址时，部分 ClickHouse 套件会跳过。测试库账号使用仅在运行时生成的口令。不要连接生产库。
+
+```bash
+corepack pnpm lint
+corepack pnpm typecheck
+corepack pnpm build
+corepack pnpm --filter @rybbit/shared test:run --maxWorkers=2
+corepack pnpm --filter client test:run --maxWorkers=1
+corepack pnpm --filter rybbit-backend test:run --maxWorkers=1
+./preview/compose config --quiet
+python3 -B preview/verify.py
+python3 -B preview/check_mcp.py
+```
+
+### 真实预览与验收边界
+
+- 六站管理汇总与 ClickHouse 对账。核对概览、UTM、页面、自定义事件、用户详情、留存、路径、购买、A/B、仪表板与只读 SQL。观察员只见授权写作站点，管理员与退出态权限符合预期。MCP 验收遇到登录限流，按正常等待策略重试后通过。只读目标结果与 REST 一致，临时密钥已撤销。
+- 曝光到购买在 2026-11-28 至 12-27、上海时区内，旧口径 976 个入口会话中 68 个购买。已识别用户模式 494 人进入，30 天内 105 人购买，389 人流失，明细翻页去重与汇总相符。检查 1 分钟、1 小时、1 天、7 天、30 天、365 天和越界请求。模拟交互会改变实时及总事件数。
+- #1227 实际按首次访问升序分页，UTC 12 月 23 至 26 日筛选中，列表和详情的第一个用户均显示 12 月 2 日首次访问、23 日最近访问，期间 1 次会话、1 次浏览。#1002 的 3 个有效窗口与 5 个非法参数符合预期。#1113 在未启用嵌入的站点返回 403。
+- Playwright 实测 [#1430 繁中漏斗](screenshots/round2-zh-tw.png)、[#1261 快捷键与结果](screenshots/round2-query.png)、[#743 从购买目标到 Main](screenshots/round2-goals.png)、[#1178 切换组织](screenshots/round2-organizations.png)。SQL 真实查询返回 200，延迟模拟下一次请求并停止等待后保留前次结果。先前点击目标汇总文字不会展开表格，改用表格内的展开按钮后成功带入购买筛选。通过 Better Auth 确认当前组织变化，测试后恢复原组织并清理本次创建的空组织。
+- #1129 预览启用机器人拦截时，自动浏览器收到 HTTP 200 和 `stopRecording`，只发送一批。经管理员临时关闭该模拟站点的过滤后连续 5 批成功，播放器 iframe 能读取[模拟写作页面](screenshots/round2-session-replay.png)。过滤设置已恢复并读回。没有迁移、覆盖或清理历史回放。
+- #270 用本地独立 ClickHouse 命名账号写入 Memory 表，另一只读账号查到该行，两端 `currentUser()` 均匹配。#1413 临时 Redis 8.6.4 使用独立 ACL 和本地证书，六类连接分别经域名与 IP 实测。独立测试实例均已停止。#1426 在当前 26.3.62.3 容器实际执行 `clickhouse client -q "SELECT 1"`，未重建数据库容器。
+- 其他适配的校验方法见[逐条记录](OPEN-PRS.md)。未对每一项穷举所有身份和依赖中断组合。未接入第三方支付、模型、外部托管数据库和真实 Shopify 像素，预览阻止站外 Stripe.js。没有对长期慢网录制、大规模全历史首访排序及真实业务流量压测。
+
 ## 2026-12-27 · 首批镜像与跨会话漏斗
 
 `730b1af78478745f07d7a10f3bcd52634f9a75cd` 在 `community` 触发[发布流水线](https://github.com/iWangJiaxiang/rybbit-rush/actions/runs/52095673531)，8 个任务通过。发布后直接读回 GHCR 镜像清单。两个包的 `community`、`latest` 和 `sha-730b1af78478745f07d7a10f3bcd52634f9a75cd` 均分别指向下表中的摘要，均含 `linux/amd64` 与 `linux/arm64`。

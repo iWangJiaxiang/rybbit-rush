@@ -1,5 +1,17 @@
 # 私有体验环境
 
+## 本次工作区运行方式
+
+浏览器访问 [http://localhost:17421/login](http://localhost:17421/login)。服务只绑定云工作区回环端口。现有容器内应用来自 `19342eec`。已备份前版的应用文件，在隔离环境把通过检查的生产构建产物打成 tar，载入原先的预览容器并重启。依赖与既有模拟卷未变。**现有镜像标签仍是首轮代码**，容器重建会丢失这一层应用更新。需要保留本次预览时，用下列命令停启，不执行 `down` 或强制重建。
+
+```bash
+./preview/compose stop
+./preview/compose start
+./preview/compose ps
+```
+
+在有充裕磁盘的机器上，用下方的源码流程构建完整运行镜像。本轮没有发布新的 GHCR 标签，也未改变主分支和生产 Compose。
+
 本轮在云工作区内启动，未在 NAS 上操作。云工作区的本机地址是 `http://localhost:17421/login`。自己的电脑需要先把本地 17421 端口通过已授权的 SSH 连接转发到该工作区的 `127.0.0.1:17421`。当前实例的连接指令和两个临时账号另存于工作区的私有交付文件，仓库和截图不含口令。没有配置公网 DNS、HTTP 预览、云端反向代理或公网监听。云工作区暂停或释放后，服务也可能停止。
 
 ## 现有体验版
@@ -20,6 +32,18 @@ python3 -B preview/check_mcp.py
 重新创建自己的体验环境时，密码取自本机私有 `.env.preview` 的 `PREVIEW_ADMIN_PASSWORD` 和 `PREVIEW_MEMBER_PASSWORD`。不要分享整个环境文件，也不要把连接口令放到 URL 中。使用 `localhost` 登录以匹配认证来源和 Cookie。浏览器有其他本机 Rybbit 登录时，建议使用独立浏览器配置。
 
 ## 使用离线交付包
+
+这一轮提供 `rybbit-round2.zip` 与 `rybbit-round2.bundle`。ZIP 是本地 `enhanced` 的完整受版本管理源码。Git 增量包的起点是 `730b1af7`，包含尚未发布的跨会话漏斗、第二轮增强和文档。在已有该社区提交的克隆中，可导入到新的本地分支，无需覆盖原分支。
+
+```bash
+git bundle verify /path/to/rybbit-round2.bundle
+git fetch /path/to/rybbit-round2.bundle refs/heads/enhanced:refs/heads/review/round2-local
+git switch review/round2-local
+```
+
+使用上述分支或解压的 ZIP 时，跳过下文的 `git switch enhanced`。交付包不含私有密码、数据库卷、构建依赖和候选实验代码。
+
+### 历史包
 
 跨会话漏斗版提供 `rybbit-funnels.zip` 和 `rybbit-funnels.bundle`。增量包基于社区提交 `730b1af7`，使用前在对应仓库运行 `git bundle verify /path/to/rybbit-funnels.bundle`。可用 `git fetch /path/to/rybbit-funnels.bundle refs/heads/enhanced` 读取，再用 `git switch -c review/funnels FETCH_HEAD` 检出到尚未使用的分支，后续构建保持在该分支上。
 

@@ -1,5 +1,7 @@
 # Rybbit Enhanced
 
+**本地增强版 · 第二轮**　应用版本 `19342eec`。已复核全部 [88 个开放 PR](OPEN-PRS.md)，其中 76 个是本轮新审。原补丁合入 3 项，适配合入 20 项，另有 9 项已覆盖、6 项独立实验、38 项暂不采用。保留会话和已识别用户两种漏斗。工作区的[隔离预览](DEPLOYMENT.md)已更新。此轮没有推送或替换远程包。
+
 **2026-12-27 · Rybbit 2.10.0**　增强版首批 5 个社区补丁和回放首屏修复已随 `730b1af7` 合入 `community`，[构建与发布](https://github.com/iWangJiaxiang/rybbit-rush/actions/runs/52095673531)通过。前后端 GHCR 镜像均支持 Linux amd64 和 arm64。新增的[跨会话漏斗](CROSS-SESSION-FUNNELS.md)在 `enhanced` 单独开发。
 
 ![六个模拟站点的汇总页](screenshots/rollup.png)
@@ -15,7 +17,15 @@
 - 查看[两种漏斗对比](screenshots/funnel-scopes.png)。用相同的曝光和购买步骤，单会话漏斗计入 68 次购买，30 天内跨会话漏斗计入 105 位付费用户。[实验](screenshots/ab.png)另按实验单位统计。
 - 打开[仪表板](screenshots/dashboard.png)查看 AI 任务成功、失败与额度消耗。在 `/3/replay` 选择 12 月 27 日，播放[写作工具模拟录像](screenshots/play-1560.png)，已核对[窄屏显示](screenshots/play-390.png)和实际文字变化。
 
-## 取舍
+### 第二轮体验入口
+
+- 页脚切换到 [繁體中文](screenshots/round2-zh-tw.png)，在 `/3/funnels` 查看两种漏斗。浏览器繁体区域会自动选择繁中，手动选择优先。
+- 打开 [SQL 查询](screenshots/round2-query.png)，用 Ctrl / ⌘ + Enter 执行只读查询。停止等待会中止客户端请求，已发出的服务器查询仍可能继续。切换站点清空草稿与结果。
+- 在 [目标](screenshots/round2-goals.png) 中展开购买会员，选择 Main，保留日期并带入 purchase 过滤。在 `/3/users` 选 2026 年 12 月 23 至 26 日，首次访问可早于本期，会话统计仍属于本期。
+- [站点下拉内的组织切换](screenshots/round2-organizations.png)仅在有多个组织且具备站点角色时出现。截图使用一次性空组织，体验账号已恢复为单组织。
+- [回放](screenshots/round2-session-replay.png)仍使用 v2 存储。录制被明确拒绝时本页停止发送。设置含义和其他改动见[配置](FEATURE-FLAGS.md)与[逐项记录](OPEN-PRS.md)。
+
+## 首轮取舍
 
 | 结果 | PR | 依据 |
 |---|---|---|
@@ -24,13 +34,13 @@
 | 暂不采用 5 项 | #1104、#1105、#1176、#819、#1021 | 保留商业版本边界，避免未验证的身份联动、衍生数据清理与存储回退风险 |
 | 已包含 12 项 | #1240、#925、#800、#1102、#529、#505、#640、#681、#895、#814、#975、#1306 | 核对原始差异和基线祖先，不重复合入 |
 
-共正式审查 24 个 PR。更广范围的 PR、Issue、Discussion、Fork 和外部工具检索仅记作调研。所有新贡献按来源 SHA 固定，不能把上游待批准的 CI 记作通过。
+首轮共正式审查 24 个 PR。更广范围的 PR、Issue、Discussion、Fork 和外部工具检索仅记作调研。所有新贡献按来源 SHA 固定，不能把上游待批准的 CI 记作通过。
 
 ## 维护索引
 
 | 想查看 | 入口 |
 |---|---|
-| 每个 PR 的作者、SHA、差异、CI、7 项评分、风险及处理决定 | [PR 审查](PR-REVIEW.md) |
+| 来源、评审、分数、风险、验证与决定 | [全部开放 PR](OPEN-PRS.md) · [首轮 24 项](PR-REVIEW.md) |
 | 权限、密钥、依赖、数据保护及投产条件 | [安全核验](SECURITY-REVIEW.md) |
 | 版本、数据兼容和三种用户统计口径 | [兼容性](COMPATIBILITY.md) |
 | 逐项本地提交及是否需要适配 | [变更记录](CHANGELOG.md) |

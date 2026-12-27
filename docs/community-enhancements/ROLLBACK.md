@@ -1,5 +1,30 @@
 # 撤回与恢复
 
+## 撤回第二轮，保留跨会话漏斗
+
+本轮未引入迁移。先确认工作树干净，在独立分支撤回应用代码，保留此次维护文档。以下范围仅适用于本轮，后续开发应重新检查依赖和冲突。
+
+```bash
+git status --short
+git switch -c rollback/round2 enhanced
+git revert --no-commit d67a7430..19342eec
+git diff --cached --check
+git diff --cached --stat
+git commit -m "Revert second batch of community patches and retain cross-session funnels"
+```
+
+在临时工作树实际执行了上述 24 个应用提交的反向应用。从 `19342eec` 出发的结果树与 `d67a7430` 完全相同，树对象为 `df95e08045f582999fa306456350c93bf8ca68f3`。当前预览仍运行增强版。另一方面，若要回到已发布的 `730b1af7`，先按[漏斗兼容说明](CROSS-SESSION-FUNNELS.md)处理已保存的用户模式漏斗，避免旧代码错误解释。
+
+单项撤回用[逐项记录](OPEN-PRS.md)的本地提交执行 `git revert`，不要撤销上游原始 SHA。下列三组共享代码，已在独立工作树核验按顺序反向应用。每行从同一个本轮版本出发。所列为联动撤回，若要保留后续功能，需手动保留对应改动并重建受影响的脚本或语言目录。
+
+| 需要撤回 | 已核对的提交顺序 |
+|---|---|
+| #1430 繁中 | `6ff93aa5` 查询文案，然后 `c6fb8643` 语言支持 |
+| #1129 回放 | `19342eec` 临时配置修复，然后 `8b98cb02` 上传和拒收 |
+| #1415 字符修复 | `395e69be`、`19342eec`、`8b98cb02`、`bee9d076` |
+
+撤回配置类改动前按[配置说明](FEATURE-FLAGS.md)恢复连接参数和默认行为。既有事件无需迁移，不重算既有来源或导入版本。撤回后在有足够空间的环境重新构建并验证，不能依赖当前临时容器的可写层做长期回退。
+
 ## 关闭功能
 
 关闭模拟写作站点的会话回放会停止后续录制，已存录像仍按原策略保留。暂停 `preview_pricing` 对应实验前先保存分流规则。OIDC、TOTP、S3、热图和 Google 集成都未引入。其余五项为现有逻辑修正，无额外开关。
@@ -26,23 +51,9 @@ corepack pnpm --filter rybbit-backend exec vitest run src/services/tracker/getCh
 
 渠道补丁一起撤回时先 #1420 再 #1417。只撤回其中一项时检查同一测试文件，保留仍生效的断言。遇到含义不明的冲突用 `git revert --abort` 停止该次撤回，再按适用基线重新评估。对变动服务重建本地镜像，重跑[验收](TEST-REPORT.md)。切换 Git 分支不会改变已运行的容器。
 
-## 整体退回
+## 对照首轮之前的稳定版
 
-`main` 固定在 `aea6cd97`。要在原体验隔离方式下对比完整基线，先保存当前分支引用和私有配置，在新分支从增强版恢复三处应用目录，保留体验脚本与网络隔离。只针对本次增强版、干净工作区执行。
-
-```bash
-git switch -c rollback/preview-base enhanced
-git restore --source=aea6cd97 -- client/src server/src server/public
-git diff --stat
-git add -- client/src server/src server/public
-git commit -m "Restore baseline application in the isolated preview"
-./preview/compose build backend client
-./preview/compose up -d --no-build --pull never --wait --wait-timeout 180
-```
-
-回到 `enhanced` 后重建这两个镜像并用同一项目启动，即可恢复增强版。上面的整目录恢复仅适用于这一次固定基线，后续版本应按提交逐项评估。原社区镜像、生产栈及主分支从未被本轮切换。
-
-本轮五个 PR 和本地回放修正不改变数据库结构、保留策略或录像协议，不需要降级数据库。新事件的渠道值不会随代码回退重算。体验脚本仅在专属库生成模拟记录，不能接入生产。未来官方版本带迁移时应在新卷验证备份恢复，禁止把旧二进制直接接到升级后的真实数据库。
+`main` 固定在 `aea6cd97`。如需对照原始应用，请在独立检出与全新模拟数据卷中测试。避免直接将旧代码和当前体验库混用，尤其是跨会话漏斗的扩展配置。用 `git diff aea6cd97..enhanced -- client server shared` 查看应用差异。首批社区补丁及其体验层可单独检出 `730b1af7`。
 
 ## 停止与清理
 
@@ -52,6 +63,6 @@ git commit -m "Restore baseline application in the isolated preview"
 ./preview/compose ps
 ```
 
-`./preview/compose down` 仅移除本次项目的容器与网络，保留命名卷。再次启动使用 `./preview/compose up -d --no-build --pull never --wait --wait-timeout 180`。先保留 `.env.preview`，否则原数据库口令会丢失。
+`./preview/compose down` 仅移除本次项目的容器与网络，保留命名卷。再次创建前按[部署说明](DEPLOYMENT.md)从当前检出完整构建镜像，防止旧标签覆盖应用。先保留 `.env.preview`，否则原数据库口令会丢失。
 
 **永久清理**仅在确定丢弃模拟记录、账号和录像后使用 `./preview/compose down --volumes`。执行前确认项目名是 `rybbit-enhanced-preview`，数据卷均带此前缀。随后妥善销毁对应临时口令和私有交付文件。本轮未执行卷清理。

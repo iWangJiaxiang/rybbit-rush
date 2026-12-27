@@ -6,8 +6,9 @@
 |---|---|---|
 | [上游最新稳定版 v2.10.0](https://github.com/rybbit-io/rybbit/releases/tag/v2.10.0) | `333fd111385d265c6cc7784b97a0aa3aa3e39f45` | Release 发布于 2026-12-01 16:42:20 UTC |
 | `upstream/master`、`origin/master` | `17844aae6586c70630b0f499bb3b057c8b475fa0` | 相对版本标签仅增加文档站 #1425 |
-| `community`、`origin/community`、本地 `main` | `aea6cd97f61199845e177c3a72d50fd6fd3e3ec7` | 另有社区构建、镜像引用和说明。与标签对比 `client`、`server`、`shared` 无差异。原仓库无本地 main，本轮创建同点稳定引用 |
-| `enhanced` | 应用源码截至 `e749bf63`，模拟与验收脚本 `3f48c18d` | 后续只有交付文档和截图。仅本地 |
+| 本地 `main`、首轮起点 | `aea6cd97f61199845e177c3a72d50fd6fd3e3ec7` | 另有社区构建、镜像引用和说明。与标签对比 `client`、`server`、`shared` 无差异。原仓库无本地 main，本轮创建同点稳定引用 |
+| `community`、`origin/community`、`origin/enhanced` | `730b1af78478745f07d7a10f3bcd52634f9a75cd` | 首批构建发布版 |
+| 本地 `enhanced` | 漏斗基线 `d67a7430`，第二轮应用代码 `19342eec` | [23 项合入与回放补丁](OPEN-PRS.md)。仅在隔离栈更新应用文件，未改发布镜像 |
 | NAS 实际运行版本 | **未验证** | 未访问设备。仓库和本地基线镜像的版本不能证明当前生产运行的摘要 |
 
 ## 实际差异
@@ -26,6 +27,13 @@
 | 默认会话漏斗 | [普通漏斗](../../server/src/api/analytics/funnels/getFunnel.ts)按 `session_id` 完成有序步骤。#925 增加资料展示 | 同站同窗口按曝光、购买两个事件分析，976 次曝光会话中 68 次在会话内购买。另一个从首页开始的漏斗可计回访购买 |
 | [跨会话漏斗](CROSS-SESSION-FUNNELS.md) | 仅用站点内非空的 `identified_user_id`，从首次合格入口计算期限 | 494 位已识别用户中，7 天内有 100 人购买，30 天内有 105 人购买 |
 | 跨设备与跨产品 | [用户表达式](../../server/src/api/analytics/utils/effectiveUserId.ts)优先用站点主动传入的 `identified_user_id`，空值回退设备 `user_id`。Rollup 逐站求和 | 用编译后的表达式和 ClickHouse VALUES 验证。两设备同账号加两匿名设备为 3 人，另一站同账号单列 1 人。没有验证两台真机的 identify、匿名历史回填或账号迁移 |
+
+## 第二轮行为差异
+
+- 站内首次访问取仍保留的事件，按日期、维度选人后显示。新用户判定依旧使用 90 天回看。若按首访排序，数据库需在分页前计算全部合格身份的首访。详情为空仍沿用原先的 404 及别名逻辑。
+- `live-user-count` 省略 `minutes` 时取 5，传值需为正 Int32。空结果返回零。新事件的来源、Windows 版本及残缺字符清理不回写旧记录。
+- 浏览器脚本识别已有可选 `stopRecording` 字段。明确禁用、超限或不应记录时，当前页面停止上传。历史脚本仍由后端拒收，单页应用重新载入后再决定是否录制。配置暂时不可读时只跳过该批。
+- 自定义 Redis 和 ClickHouse 账号仅在提供配置后启用。账号、TLS、回退和默认值见[配置说明](FEATURE-FLAGS.md)。没有新增迁移或生产依赖。
 
 ## 环境限制
 

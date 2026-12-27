@@ -25,6 +25,10 @@ git diff --stat v2.10.0..upstream/master
 4. 相同改动已经在上游生效时，正常合并会保留同一份代码。把记录标为上游已接管，不要直接 revert 掉共同实现。上游实现不同但满足同一验收时，在候选上只移除本地独有部分。积累较多时从新的稳定标签建立全新候选，按原顺序只移植仍需保留的社区构建配置、体验环境和独立补丁，逐项复核。保留旧分支作撤回点，不重写共享历史。
 5. 冲突按两侧语义人工处理，特别检查管理权限、统计日期、事件归因及回放格式。复杂的身份、授权、存储或迁移冲突暂停候选，必要时执行 `git merge --abort`。禁止盲选 ours 或 theirs。没有迁移演练和备份恢复证据时不推进真实升级。
 
+## 后续 PR 复核
+
+用 `gh pr list --repo rybbit-io/rybbit --state open --limit 200 --json number,headRefOid,baseRefName,updatedAt` 对照[固定清单](OPEN-PRS.md)。数量达到上限时继续分页。提交不变也需确认状态、目标和上游等价实现。新版本与旧版分开固定，不覆盖审过的来源。先看旧 Head 到新 Head 的变化，再以最新目标合并基点看完整差异。上游采用 squash 或变更文件路径时对比行为和测试，避免仅按提交祖先判断。#270 与 #965 保留同一个实现，#1129 另有 `19342eec`，撤回时一并复核。
+
 ## 重跑与交接
 
 - 在干净检出先运行 `corepack pnpm install --frozen-lockfile`、`corepack pnpm lint`、`corepack pnpm typecheck`。随后以独立测试 ClickHouse 执行 `corepack pnpm test` 和 `corepack pnpm build`。先审阅新的安装钩子。不要把构建目录混入 lint。
