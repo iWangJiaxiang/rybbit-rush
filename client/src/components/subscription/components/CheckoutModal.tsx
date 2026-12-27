@@ -1,10 +1,10 @@
 "use client";
-import { loadStripe } from "@stripe/stripe-js";
+import { loadStripe } from "@stripe/stripe-js/pure";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { STRIPE_PUBLISHABLE_KEY } from "@/lib/const";
+import { IS_CLOUD, STRIPE_PUBLISHABLE_KEY } from "@/lib/const";
 
-const stripePromise = loadStripe(STRIPE_PUBLISHABLE_KEY);
+const stripePromise = IS_CLOUD && STRIPE_PUBLISHABLE_KEY ? loadStripe(STRIPE_PUBLISHABLE_KEY) : null;
 
 interface CheckoutModalProps {
   clientSecret: string | null;
@@ -13,7 +13,7 @@ interface CheckoutModalProps {
 }
 
 export function CheckoutModal({ clientSecret, open, onOpenChange }: CheckoutModalProps) {
-  if (!clientSecret) return null;
+  if (!clientSecret || !stripePromise) return null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* pt-10 clears the close button so it never sits on top of the Stripe iframe. */}
