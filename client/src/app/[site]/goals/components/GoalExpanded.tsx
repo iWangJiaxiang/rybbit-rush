@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronRight, Funnel, MousePointerClick, Video } from "lucide-react";
+import { ArrowRight, ChevronRight, Funnel, LayoutDashboard, MousePointerClick, Video } from "lucide-react";
 import { DateTime } from "luxon";
 import { useExtracted } from "next-intl";
 import Link from "next/link";
@@ -16,7 +16,7 @@ import { describeComparisonWindow } from "@/components/DateSelector/rangeFields"
 import { Pagination } from "@/components/pagination";
 import { ReplayDrawer } from "@/components/Sessions/ReplayDrawer";
 import { ChartLegend } from "@/components/site/ChartLegend";
-import { PivotActions } from "@/components/site/PivotActions";
+import { PivotActions, PivotButton } from "@/components/site/PivotActions";
 import { CountryFlagTooltipIcon } from "@/components/TooltipIcons/TooltipIcons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -222,8 +222,7 @@ export function GoalExpanded({ row, siteId, timeSeries, isLoadingTimeSeries, cha
   const { data: previousSeries } = useGetGoalTimeSeries({ goalIds: [goal.goalId], periodTime: "previous" });
 
   const pivotFilters = goalPivotFilters(goal);
-  // usePivotHref only builds Sessions, Users and Replay links. The funnels and
-  // events pages read the same query string, so their links are the Sessions
+  // The funnels and events pages read the same query string, so their links are the Sessions
   // link with the last path segment swapped.
   const linkTo = (route: string, href: string) => href.replace(/\/sessions(?=\?|$)/, `/${route}`);
   const funnelsHref = linkTo("funnels", pivotHref("sessions"));
@@ -264,7 +263,9 @@ export function GoalExpanded({ row, siteId, timeSeries, isLoadingTimeSeries, cha
             )}
           </div>
           {pivotFilters && (
-            <PivotActions filters={pivotFilters} actions={["sessions", "users", "replays", "segment"]} />
+            <PivotActions filters={pivotFilters} actions={["sessions", "users", "replays", "segment"]}>
+              <PivotButton icon={<LayoutDashboard />} label={t("Main")} href={pivotHref("main", pivotFilters)} />
+            </PivotActions>
           )}
         </div>
       )}

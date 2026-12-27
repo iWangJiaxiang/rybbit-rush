@@ -120,9 +120,18 @@ describe("canPivot", () => {
 
 describe("buildPivotHref", () => {
   it("leads to the target page of the same site", () => {
+    expect(readBack(buildPivotHref("main", context)).pathname).toBe("/42/main");
     expect(readBack(buildPivotHref("sessions", context)).pathname).toBe("/42/sessions");
     expect(readBack(buildPivotHref("users", context)).pathname).toBe("/42/users");
     expect(readBack(buildPivotHref("replays", context)).pathname).toBe("/42/replay");
+  });
+
+  it("keeps the goal filter, period and private site link when opening Main", () => {
+    const href = buildPivotHref("main", { ...context, privateKey: "abcdef123456" }, [signup]);
+    const result = readBack(href);
+    expect(result.pathname).toBe("/42/abcdef123456/main");
+    expect(result.filters).toEqual([country, signup]);
+    expect(result.params.get("wellKnown")).toBe("last-30-days");
   });
 
   it("stays inside a private link", () => {

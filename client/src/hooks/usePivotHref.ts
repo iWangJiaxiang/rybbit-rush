@@ -5,7 +5,7 @@ import { buildPivotHref, PivotTarget } from "../lib/pivots";
 import { useStore } from "../lib/store";
 
 /**
- * Returns a builder for pivot links from the page being viewed: the Sessions,
+ * Returns a builder for pivot links from the page being viewed: the Main, Sessions,
  * Users or Replay page of the current site, with the current period and
  * private-link key, and the current filters narrowed by `extraFilters`.
  *

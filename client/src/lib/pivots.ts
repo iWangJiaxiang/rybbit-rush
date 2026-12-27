@@ -11,21 +11,22 @@ import { comparisonToUrlParams, timeToUrlParams } from "./time";
  * chart cell) to the people behind it: the same period and filters, narrowed
  * by the filters that identify the aggregate, on the page that lists them.
  */
-export type PivotTarget = "sessions" | "users" | "replays";
+export type PivotTarget = "main" | "sessions" | "users" | "replays";
 
 const PIVOT_ROUTES: Record<PivotTarget, string> = {
+  main: "main",
   sessions: "sessions",
   users: "users",
   replays: "replay",
 };
 
 /**
- * The filters each target's list query actually sends. The Sessions and Users
- * lists drop every parameter outside their page set before asking the server
- * (useGetSessions, useGetUsers); the replay list sends the store's filters
- * untouched, so it has no restriction.
+ * The Sessions and Users lists drop every parameter outside their page set
+ * before asking the server (useGetSessions, useGetUsers). Main and Replays
+ * send the store's filters unchanged.
  */
 const PIVOT_FILTERS: Record<PivotTarget, readonly FilterParameter[] | null> = {
+  main: null,
   sessions: SESSION_PAGE_FILTERS,
   users: USER_PAGE_FILTERS,
   replays: null,
