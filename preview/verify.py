@@ -84,6 +84,22 @@ def check_cards(admin, writer, start, end):
     print("Both dashboard cards agree with scoped SQL")
 
 
+def check_enhanced_reports(reader, writer_id, other_id, dates):
+    config = reader.request("config")
+    for key in ("pagesEnabled", "botsEnabled", "webVitalsEnabled", "heatmapsEnabled"):
+        assert config[key], key
+    assert not config["gscEnabled"] and not config["oidcProviderName"] and not config["totpEnrollmentEnabled"]
+    fields = {"pages/summary": "pageviews", "bots/overview": "ai_requests", "performance/overview": "lcp_p75"}
+    for report, metric in fields.items():
+        path = f"sites/{writer_id}/{report}"
+        assert reader.request(path + dates)["data"][metric] > 0
+        reader.request(f"sites/{other_id}/{report}" + dates, expected=(403,))
+        empty_dates = "?start_date=2000-01-01&end_date=2000-01-01&time_zone=UTC"
+        assert not reader.request(path + empty_dates)["data"].get(metric)
+    reader.request(f"sites/{writer_id}/gsc/status", expected=(404,))
+    print("Pages, Bots and Web Vitals return scoped data and empty periods correctly")
+
+
 def main():
     check_target()
     end = datetime.now(CHINA_TIME).date()
@@ -94,6 +110,7 @@ def main():
         admin.login()
         try:
             writer = check_admin(admin)
+            other = next(site for site in admin.request("admin/sites") if site["siteId"] != writer["siteId"])
             check_analytics(admin, writer, dates)
             check_cards(admin, writer, str(start), str(end))
         finally:
@@ -108,6 +125,7 @@ def main():
             assert studio["role"] == "viewer"
             assert [site["domain"] for site in studio["sites"]] == ["writer.example.test"]
             assert member.request(f"sites/{writer['siteId']}/overview" + dates)["data"]["users"] > 0
+            check_enhanced_reports(member, writer["siteId"], other["siteId"], dates)
             member.request("admin/sites", expected=(401,))
         finally:
             member.request("auth/sign-out", {})
