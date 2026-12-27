@@ -11,6 +11,8 @@ services:
     restart: "no"
   clickhouse:
     container_name: !reset null
+    healthcheck:
+      test: ["CMD", "clickhouse", "client", "-q", "SELECT 1"]
     ports: !override []
     restart: "no"
   backend:
