@@ -10,6 +10,7 @@ import { usePaletteOverlay } from "./store";
 const mocks = vi.hoisted(() => ({
   pathname: "/12/main",
   signedIn: true,
+  configs: { webVitalsEnabled: false },
   push: vi.fn(),
   setTheme: vi.fn(),
 }));
@@ -33,6 +34,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "dark", setTheme: mocks.setTheme }) }));
 
 vi.mock("@uidotdev/usehooks", () => ({ useWindowSize: () => ({ width: 1280, height: 800 }) }));
+
+vi.mock("@/lib/configs", () => ({ useConfigs: () => ({ configs: mocks.configs }) }));
 
 vi.mock("@/lib/auth", () => ({
   authClient: {

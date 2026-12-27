@@ -29,6 +29,7 @@ import { CommandPaletteTrigger } from "../../../../components/command-palette/Co
 import { Sidebar as SidebarComponents } from "../../../../components/sidebar/Sidebar";
 import { SiteSettings } from "../../../../components/SiteSettings/SiteSettings";
 import { useAppEnv } from "../../../../hooks/useIsProduction";
+import { useConfigs } from "@/lib/configs";
 import { IS_CLOUD } from "../../../../lib/const";
 import { getSiteRouteContext } from "../../../../lib/siteRoute";
 import { useStripeSubscription } from "../../../../lib/subscription/useStripeSubscription";
@@ -37,6 +38,7 @@ import { SiteSelector } from "./SiteSelector";
 
 function SidebarContent() {
   const t = useExtracted();
+  const { configs } = useConfigs();
   const { data: subscription, isLoading: isSubscriptionLoading } = useStripeSubscription();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -189,7 +191,7 @@ function SidebarContent() {
           href={getTabPath("errors")}
           icon={<AlertTriangle className="w-4 h-4" />}
         />
-        {IS_CLOUD && !isMobileSite && (
+        {(IS_CLOUD || configs?.webVitalsEnabled === true) && !isMobileSite && (
           <SidebarComponents.Item
             label={t("Performance")}
             active={isActiveTab("performance")}

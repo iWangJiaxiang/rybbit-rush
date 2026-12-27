@@ -12,6 +12,7 @@ import { useGetSitesFromOrg } from "@/api/admin/hooks/useSites";
 import { planIncludesReplay, planIncludesStandardFeatures } from "@/lib/subscription/planUtils";
 import { useStripeSubscription } from "@/lib/subscription/useStripeSubscription";
 import { Badge } from "@/components/ui/badge";
+import { useConfigs } from "@/lib/configs";
 import { IS_CLOUD } from "@/lib/const";
 
 import { SettingRow, SettingsSection, SettingsSections } from "./SettingsSection";
@@ -42,6 +43,7 @@ export function TrackingTab({
   adminMode = false,
 }: TrackingTabProps) {
   const t = useExtracted();
+  const { configs } = useConfigs();
   const queryClient = useQueryClient();
   const { refetch } = useGetSitesFromOrg(siteMetadata?.organizationId ?? "", { enabled: !adminMode });
   const isMobileSite = siteMetadata.type === "mobile";
@@ -123,7 +125,7 @@ export function TrackingTab({
           } as ToggleConfig,
         ]
       : []),
-    ...(IS_CLOUD && !isMobileSite
+    ...((IS_CLOUD || configs?.webVitalsEnabled === true) && !isMobileSite
       ? [
           {
             id: "webVitals",

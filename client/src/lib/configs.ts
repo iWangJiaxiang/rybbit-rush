@@ -5,6 +5,7 @@ interface Configs {
   disableSignup: boolean;
   mapboxToken: string;
   liteDashboard: boolean;
+  webVitalsEnabled: boolean;
 }
 
 export function useConfigs() {

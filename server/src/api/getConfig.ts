@@ -10,6 +10,7 @@ export async function getConfig(_: FastifyRequest, reply: FastifyReply) {
     disableSignup: DISABLE_SIGNUP,
     mapboxToken: MAPBOX_TOKEN,
     liteDashboard: LITE_DASHBOARD,
+    webVitalsEnabled: process.env.ENABLE_WEB_VITALS === "true",
   });
 }
 

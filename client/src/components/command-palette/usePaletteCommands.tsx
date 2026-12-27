@@ -42,6 +42,7 @@ import { Favicon } from "@/components/Favicon";
 import { useAppEnv } from "@/hooks/useIsProduction";
 import { useOrgPermissions } from "@/hooks/usePermissions";
 import { authClient } from "@/lib/auth";
+import { useConfigs } from "@/lib/configs";
 import { IS_CLOUD } from "@/lib/const";
 import { getDashboardTimeForRange, setStoredDashboardDefaultTimeRange } from "@/lib/defaultTimeRange";
 import { getSiteRouteContext } from "@/lib/siteRoute";
@@ -85,6 +86,7 @@ export function usePaletteCommands(entityCommands: PaletteCommand[]): {
   groupLabels: Record<CommandGroup, string>;
 } {
   const t = useExtracted();
+  const { configs } = useConfigs();
   const router = useRouter();
   const pathname = usePathname();
   const siteId = getActiveSiteId(pathname);
@@ -140,7 +142,7 @@ export function usePaletteCommands(entityCommands: PaletteCommand[]): {
             label: t("Performance"),
             icon: <Gauge />,
             keywords: t("web vitals"),
-            visible: IS_CLOUD && !isMobileSite,
+            visible: (IS_CLOUD || configs?.webVitalsEnabled === true) && !isMobileSite,
           },
           { route: "api-playground", label: t("API Playground"), icon: <Code />, visible: isDesktop },
           { route: "query", label: t("Query"), icon: <Database />, keywords: t("SQL") },
