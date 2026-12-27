@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import { defineConfig } from "drizzle-kit";
+import { getPostgresTls } from "./src/db/postgres/tls";
 
 dotenv.config();
 
@@ -13,7 +14,7 @@ export default defineConfig({
     database: process.env.POSTGRES_DB || "analytics",
     user: process.env.POSTGRES_USER || "frog",
     password: process.env.POSTGRES_PASSWORD || "frog",
-    ssl: false,
+    ssl: getPostgresTls() ?? false,
   },
   verbose: true,
   schemaFilter: ["public"],
