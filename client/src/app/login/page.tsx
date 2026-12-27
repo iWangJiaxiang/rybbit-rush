@@ -4,6 +4,7 @@ import { AuthButton } from "@/components/auth/AuthButton";
 import { AuthError } from "@/components/auth/AuthError";
 import { AuthInput } from "@/components/auth/AuthInput";
 import { SocialButtons, useOidcSignInError } from "@/components/auth/SocialButtons";
+import { TwoFactorStep } from "@/components/auth/TwoFactorStep";
 import { Turnstile } from "@/components/auth/Turnstile";
 import { useExtracted } from "next-intl";
 import Link from "next/link";
@@ -26,6 +27,7 @@ function LoginPage() {
   const t = useExtracted();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [needsTwoFactor, setNeedsTwoFactor] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>();
   // Shown until the user tries again, which sets error.
@@ -59,7 +61,10 @@ function LoginPage() {
           },
         }
       );
-      if (data?.user) {
+      if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+        setPassword("");
+        setNeedsTwoFactor(true);
+      } else if (data && "user" in data && data.user) {
         userStore.setState({
           user: data.user,
         });
@@ -92,72 +97,85 @@ function LoginPage() {
         </div>
         <div className="flex-1 flex flex-col justify-center w-full max-w-[550px] mx-auto">
           <h1 className="text-lg text-neutral-600 dark:text-neutral-300 mb-6">{t("Welcome back")}</h1>
-          <div className="flex flex-col gap-4">
-            <SocialButtons onError={setError} callbackURL={returnTo} />
-            <form onSubmit={handleSubmit}>
-              <div className="flex flex-col gap-4">
-                <AuthInput
-                  id="email"
-                  label={t("Email")}
-                  type="email"
-                  autoComplete="email"
-                  placeholder="example@email.com"
-                  required
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                />
-
-                <AuthInput
-                  id="password"
-                  label={t("Password")}
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  required
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  rightElement={
-                    IS_CLOUD && (
-                      <Link href="/reset-password" className="text-xs text-muted-foreground hover:text-primary">
-                        {t("Forgot password?")}
-                      </Link>
-                    )
-                  }
-                />
-
-                {turnstileEnabled && (
-                  <Turnstile
-                    onSuccess={token => setTurnstileToken(token)}
-                    onError={() => setTurnstileToken("")}
-                    onExpire={() => setTurnstileToken("")}
-                    className="flex justify-center"
+          {needsTwoFactor ? (
+            <TwoFactorStep
+              onVerified={user => {
+                userStore.setState({ user });
+                window.location.assign(returnTo);
+              }}
+              onCancel={() => {
+                setNeedsTwoFactor(false);
+                setTurnstileToken("");
+              }}
+            />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <SocialButtons onError={setError} callbackURL={returnTo} />
+              <form onSubmit={handleSubmit}>
+                <div className="flex flex-col gap-4">
+                  <AuthInput
+                    id="email"
+                    label={t("Email")}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="example@email.com"
+                    required
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
                   />
-                )}
 
-                <AuthButton
-                  isLoading={isLoading}
-                  loadingText={t("Logging in...")}
-                  disabled={turnstileEnabled ? !turnstileToken || isLoading : isLoading}
-                >
-                  {t("Login")}
-                </AuthButton>
+                  <AuthInput
+                    id="password"
+                    label={t("Password")}
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="••••••••"
+                    required
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    rightElement={
+                      IS_CLOUD && (
+                        <Link href="/reset-password" className="text-xs text-muted-foreground hover:text-primary">
+                          {t("Forgot password?")}
+                        </Link>
+                      )
+                    }
+                  />
 
-                <AuthError error={error ?? oidcError} title={t("Error Logging In")} />
-              </div>
-            </form>
+                  {turnstileEnabled && (
+                    <Turnstile
+                      onSuccess={token => setTurnstileToken(token)}
+                      onError={() => setTurnstileToken("")}
+                      onExpire={() => setTurnstileToken("")}
+                      className="flex justify-center"
+                    />
+                  )}
 
-            {!isLoadingConfigs && configs?.disableSignup === false && (
-              <div className="text-center text-sm">
-                {t("Don't have an account?")}{" "}
-                <Link
-                  href="/signup"
-                  className="underline underline-offset-4 hover:text-emerald-400 transition-colors duration-300"
-                >
-                  {t("Sign up")}
-                </Link>
-              </div>
-            )}
-          </div>
+                  <AuthButton
+                    isLoading={isLoading}
+                    loadingText={t("Logging in...")}
+                    disabled={turnstileEnabled ? !turnstileToken || isLoading : isLoading}
+                  >
+                    {t("Login")}
+                  </AuthButton>
+
+                  <AuthError error={error ?? oidcError} title={t("Error Logging In")} />
+                </div>
+              </form>
+
+              {!isLoadingConfigs && configs?.disableSignup === false && (
+                <div className="text-center text-sm">
+                  {t("Don't have an account?")}{" "}
+                  <Link
+                    href="/signup"
+                    className="underline underline-offset-4 hover:text-emerald-400 transition-colors duration-300"
+                  >
+                    {t("Sign up")}
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {!IS_CLOUD && (

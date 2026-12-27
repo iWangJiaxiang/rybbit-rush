@@ -3,6 +3,7 @@ import { authedFetch } from "../api/utils";
 
 interface Configs {
   disableSignup: boolean;
+  totpEnrollmentEnabled?: boolean;
   mapboxToken: string;
   liteDashboard: boolean;
   gscEnabled: boolean;

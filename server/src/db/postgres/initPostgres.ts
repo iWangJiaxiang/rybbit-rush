@@ -1,17 +1,28 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { OIDC_PROVIDER_ID } from "@rybbit/shared";
+import { and, asc, eq, notExists, sql } from "drizzle-orm";
 import { IS_CLOUD } from "../../lib/const.js";
 import { db } from "./postgres.js";
-import { user } from "./schema.js";
+import { account, user } from "./schema.js";
 import { logger } from "../../lib/logger/logger.js";
 
 export const initPostgres = async () => {
   try {
-    // Find the oldest user by createdAt timestamp
-    const oldestUser = await db.select().from(user).orderBy(asc(user.createdAt)).limit(1);
-
-    if (oldestUser.length > 0) {
-      // Update the oldest user's role to admin
-      await db.update(user).set({ role: "admin" }).where(eq(user.id, oldestUser[0].id));
+    const [oldestUser] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .orderBy(asc(user.createdAt))
+      .limit(1);
+    if (oldestUser && oldestUser.role !== "admin") {
+      // A linked identity must not gain system privileges by becoming the
+      // oldest account after the original administrator is removed.
+      const oidcLink = db
+        .select({ id: account.id })
+        .from(account)
+        .where(and(eq(account.userId, oldestUser.id), eq(account.providerId, OIDC_PROVIDER_ID)));
+      await db
+        .update(user)
+        .set({ role: "admin" })
+        .where(and(eq(user.id, oldestUser.id), notExists(oidcLink)));
     }
 
     // Initialize AppSumo tables in cloud environments only

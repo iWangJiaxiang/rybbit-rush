@@ -5,9 +5,10 @@ import { TableCell, TableRow } from "@/components/ui/table";
 
 interface UserTableSkeletonProps {
   rowCount?: number;
+  showTwoFactor?: boolean;
 }
 
-export function UserTableSkeleton({ rowCount = 10 }: UserTableSkeletonProps) {
+export function UserTableSkeleton({ rowCount = 10, showTwoFactor }: UserTableSkeletonProps) {
   return (
     <>
       {Array.from({ length: rowCount }).map((_, index) => (
@@ -23,6 +24,11 @@ export function UserTableSkeleton({ rowCount = 10 }: UserTableSkeletonProps) {
           <TableCell>
             <Skeleton className="h-4 w-12" />
           </TableCell>
+          {showTwoFactor && (
+            <TableCell>
+              <Skeleton className="h-4 w-8" />
+            </TableCell>
+          )}
           {/* Created */}
           <TableCell>
             <Skeleton className="h-4 w-24" />

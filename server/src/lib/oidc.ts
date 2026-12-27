@@ -1,6 +1,6 @@
 import { OIDC_PROVIDER_ID } from "@rybbit/shared";
 import type { BetterAuthPlugin } from "better-auth";
-import { APIError, getOAuthState } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import {
   authorizationCodeRequest,
   createAuthorizationURL,
@@ -232,26 +232,53 @@ export function createOidcPlugins(
           socialProviders: [createProvider(config, disableSignUp, discoveryTimeoutMs), ...context.socialProviders],
         },
         options: {
-          user: {
-            async validateUserInfo({ user, source }, ctx) {
-              if (source.method !== "oauth" || source.oauth?.providerId !== OIDC_PROVIDER_ID) return;
-              if (!user.emailVerified) return { error: "email_not_verified" };
-              if (source.action === "link-account") {
-                // The address alone is never enough to merge two identities.
-                // Only a signed-in user can start the link from Account settings.
-                const state = await getOAuthState();
-                if (state?.link?.userId !== user.id) return { error: "account_not_linked" };
-              }
-              if (source.action === "create-user") {
-                // Rybbit promotes its first user to system admin. Bootstrap it
-                // locally before allowing registrations from an external IdP.
-                const users = await ctx.context.internalAdapter.listUsers(1);
-                if (!users.length) return { error: "local_admin_required" };
-              }
+          databaseHooks: {
+            user: {
+              create: {
+                async before(user, ctx) {
+                  if (ctx?.path !== "/callback/:id" || ctx.params?.id !== OIDC_PROVIDER_ID) return;
+                  if (!user.emailVerified) {
+                    throw new APIError("FORBIDDEN", { code: "email_not_verified", message: "Email is not verified" });
+                  }
+                  // Rybbit promotes its first user to system admin. Bootstrap it locally.
+                  const users = await ctx.context.internalAdapter.listUsers(1);
+                  if (!users.length) {
+                    throw new APIError("FORBIDDEN", {
+                      code: "local_admin_required",
+                      message: "Create a local administrator before using OpenID Connect",
+                    });
+                  }
+                },
+              },
             },
           },
         },
       }),
+      hooks: {
+        before: [
+          {
+            matcher: ctx => ctx.path === "/callback/:id" && ctx.params?.id === OIDC_PROVIDER_ID,
+            handler: createAuthMiddleware(async ctx => {
+              // Scope these options to the callback. Global user validation would
+              // force an HTTP context even when an org admin provisions a user.
+              const options = ctx.context.options;
+              ctx.context.options = {
+                ...options,
+                account: {
+                  ...options.account,
+                  accountLinking: { ...options.account?.accountLinking, disableImplicitLinking: true },
+                },
+                user: {
+                  ...options.user,
+                  validateUserInfo: ({ user }) => {
+                    if (!user.emailVerified) return { error: "email_not_verified" };
+                  },
+                },
+              };
+            }),
+          },
+        ],
+      },
     },
   ];
 }

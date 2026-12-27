@@ -19,7 +19,7 @@ import { apiKeyLimitForPlan, countApiKeysForReference } from "./apiKeyLimits.js"
 import { getMemberLimitError, getPlanMemberLimit } from "./memberLimits.js";
 import { invalidateSitesAccessCache } from "./auth-utils.js";
 import { ORG_API_KEY_CONFIG_ID } from "./bearerAuth.js";
-import { DISABLE_SIGNUP, IS_CLOUD } from "./const.js";
+import { DISABLE_SIGNUP, ENABLE_TOTP, IS_CLOUD } from "./const.js";
 import {
   addContactToAudience,
   sendChangeEmailVerification,
@@ -32,6 +32,7 @@ import { getTrustedCorsOrigins } from "./cors.js";
 import { hasRenewingStripeSubscription } from "./subscriptionUtils.js";
 import { createServiceLogger } from "./logger/logger.js";
 import { createOidcPlugins, OIDC_CONFIG, OIDC_PROVIDER_ID } from "./oidc.js";
+import { createTwoFactorPlugins } from "./twoFactor.js";
 
 dotenv.config();
 
@@ -304,6 +305,7 @@ const pluginList = [
       await sendOtpEmail(email, otp, type);
     },
   }),
+  ...createTwoFactorPlugins(ENABLE_TOTP),
   // Add Cloudflare Turnstile captcha (cloud only)
   ...(IS_CLOUD && process.env.TURNSTILE_SECRET_KEY && process.env.NODE_ENV === "production"
     ? [

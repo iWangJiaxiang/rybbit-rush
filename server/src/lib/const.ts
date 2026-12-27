@@ -3,6 +3,8 @@ import dotenv from "dotenv";
 dotenv.config();
 
 export const IS_CLOUD = process.env.CLOUD === "true";
+// This flag only controls enrollment. Accounts with TOTP must still pass their challenge.
+export const ENABLE_TOTP = !IS_CLOUD && process.env.ENABLE_TOTP === "true";
 export const DISABLE_SIGNUP = process.env.DISABLE_SIGNUP === "true";
 export const DISABLE_TELEMETRY = process.env.DISABLE_TELEMETRY === "true";
 export const LITE_DASHBOARD = process.env.LITE_DASHBOARD === "true";

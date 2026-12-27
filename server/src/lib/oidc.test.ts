@@ -377,6 +377,15 @@ describe("OpenID Connect sign-in", () => {
     expect((await database.query('SELECT id FROM "user"')).rows).toEqual([]);
   });
 
+  it("preserves admin provisioning outside the HTTP signup flow", async () => {
+    const { internalAdapter } = await auth.$context;
+    const created = await internalAdapter.createUser(
+      { email: "provisioned@example.com", name: "Provisioned", emailVerified: false },
+      { method: "admin" }
+    );
+    expect(created.email).toBe("provisioned@example.com");
+  });
+
   it("creates an account on first sign-in and returns to it afterwards", async () => {
     const claims = { sub: "alice-sub", email: "alice@example.com", email_verified: true, name: "Alice" };
     const first = await signIn(claims);
@@ -399,6 +408,8 @@ describe("OpenID Connect sign-in", () => {
     const registered = (await auth.$context).socialProviders.find(p => p.id === OIDC_PROVIDER_ID);
     expect(registered?.issuer).toBe(issuer);
     expect(provider.lastClientAuthentication()).toBe("basic");
+    const unverified = await signIn({ ...claims, email_verified: false });
+    expect(await session(unverified.cookie)).toBeNull();
     const logout = await request("/sign-out", { body: {}, cookie: second.cookie });
     expect(logout.status).toBe(200);
     expect(await session(second.cookie)).toBeNull();

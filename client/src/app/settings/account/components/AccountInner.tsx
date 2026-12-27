@@ -6,6 +6,7 @@ import { useExtracted } from "next-intl";
 import { Suspense, useState } from "react";
 import { toast } from "@/components/ui/sonner";
 import { authClient } from "@/lib/auth";
+import { useConfigs } from "@/lib/configs";
 import { useUpdateAccountSettings } from "../../../../api/admin/hooks/useAccountSettings";
 import { useLinkedAccounts } from "../../../../api/admin/hooks/useLinkedAccounts";
 import { LanguageSwitcher } from "../../../../components/LanguageSwitcher";
@@ -21,12 +22,14 @@ import { ApiKeyManager } from "./ApiKeyManager";
 import { ChangePassword } from "./ChangePassword";
 import { DeleteAccount, useHasActiveSubscription } from "./DeleteAccount";
 import { SingleSignOn } from "./SingleSignOn";
+import { TwoFactor } from "./TwoFactor";
 
 const INLINE_LINK =
   "font-medium text-neutral-900 underline underline-offset-2 hover:text-neutral-700 dark:text-neutral-100 dark:hover:text-neutral-300";
 
 export function AccountInner() {
   const session = authClient.useSession();
+  const { configs } = useConfigs();
   const updateAccountSettings = useUpdateAccountSettings();
   const hasActiveSubscription = useHasActiveSubscription();
   const orgName = useActiveOrgName();
@@ -269,6 +272,14 @@ export function AccountInner() {
               </div>
             )}
           </LedgerRow>
+          {(configs?.totpEnrollmentEnabled || user?.twoFactorEnabled) && (
+            <LedgerRow
+              label={t("Two-factor authentication")}
+              description={t("A code from an authenticator app after your password.")}
+            >
+              <TwoFactor />
+            </LedgerRow>
+          )}
           <Suspense>
             <SingleSignOn />
           </Suspense>
