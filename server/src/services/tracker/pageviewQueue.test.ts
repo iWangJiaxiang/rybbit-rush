@@ -66,8 +66,60 @@ describe("pageviewQueue", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     Settings.defaultZone = originalZone;
   });
+
+  it("retries a refused connection with the same prepared rows after 1, 2 and 4 seconds", async () => {
+    vi.stubEnv("PAGEVIEW_QUEUE_MAX_RETRIES", "3");
+    const refused = Object.assign(new Error("refused"), { syscall: "connect", code: "ECONNREFUSED" });
+    mocks.insert.mockRejectedValue(refused);
+    await flush();
+    expect(mocks.insert).toHaveBeenCalledOnce();
+    for (const delay of [1000, 2000, 4000]) {
+      const attempts = mocks.insert.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(mocks.insert).toHaveBeenCalledTimes(attempts);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mocks.insert).toHaveBeenCalledTimes(attempts + 1);
+    }
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(mocks.insert).toHaveBeenCalledTimes(4);
+    expect(mocks.getLocation).toHaveBeenCalledOnce();
+    for (const [request] of mocks.insert.mock.calls) {
+      expect(request.values).toBe(mocks.insert.mock.calls[0][0].values);
+    }
+  });
+
+  it.each([undefined, "0", "-1", "1.5", "4"])("does not retry with setting %s", async value => {
+    vi.stubEnv("PAGEVIEW_QUEUE_MAX_RETRIES", value);
+    const refused = Object.assign(new Error("refused"), { syscall: "connect", code: "ECONNREFUSED" });
+    mocks.insert.mockRejectedValueOnce(refused);
+    await flush();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(mocks.insert).toHaveBeenCalledOnce();
+  });
+
+  it("resumes the queue after reconnection without repeating the successful insert", async () => {
+    vi.stubEnv("PAGEVIEW_QUEUE_MAX_RETRIES", "3");
+    const refused = Object.assign(new Error("refused"), { syscall: "connect", code: "ECONNREFUSED" });
+    mocks.insert.mockRejectedValueOnce(refused);
+    await flush();
+    await pageviewQueue.add(makePayload({ pathname: "/pricing" }));
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(mocks.insert.mock.calls.map(([request]) => request.values[0].pathname)).toEqual(["/", "/", "/pricing"]);
+  });
+
+  it.each(["ETIMEDOUT", "ECONNRESET", "EPIPE", "ECONNREFUSED", "CLICKHOUSE_ERROR"])(
+    "never retries a write error %s",
+    async code => {
+      vi.stubEnv("PAGEVIEW_QUEUE_MAX_RETRIES", "3");
+      mocks.insert.mockRejectedValueOnce(Object.assign(new Error(code), { code, syscall: "write" }));
+      await flush();
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(mocks.insert).toHaveBeenCalledOnce();
+    }
+  );
 
   it("drain flushes everything buffered without waiting for the interval", async () => {
     for (let i = 0; i < 5001; i++) {

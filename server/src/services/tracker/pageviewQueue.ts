@@ -149,14 +149,30 @@ class PageviewQueue {
           };
         });
 
-      // this.logger.info({ count: processedPageviews.length }, "Bulk insert to ClickHouse");
-      // Bulk insert into database
-      await clickhouse.insert({
-        table: "events",
-        values: toWellFormedRows(processedPageviews),
-        format: "JSONEachRow",
-        clickhouse_settings: EVENTS_INSERT_SETTINGS,
-      });
+      const rows = toWellFormedRows(processedPageviews);
+      const retries = process.env.PAGEVIEW_QUEUE_MAX_RETRIES;
+      const maxRetries = retries && /^[1-3]$/.test(retries) ? Number(retries) : 0;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await clickhouse.insert({
+            table: "events",
+            values: rows,
+            format: "JSONEachRow",
+            clickhouse_settings: EVENTS_INSERT_SETTINGS,
+          });
+          break;
+        } catch (error) {
+          // Only a refused TCP connection proves the batch never reached
+          // ClickHouse. Retrying a timeout or reset could double-count events.
+          const failure = error as NodeJS.ErrnoException;
+          if (attempt >= maxRetries || failure?.syscall !== "connect" || failure.code !== "ECONNREFUSED") {
+            throw error;
+          }
+          const delay = PAGEVIEW_FLUSH_INTERVAL_MS * 2 ** attempt;
+          this.logger.warn({ retry: attempt + 1, delay }, "ClickHouse refused connection, retrying pageview insert");
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
+      }
     } catch (error) {
       this.logger.error({ err: error }, "Error processing pageview queue");
     } finally {
