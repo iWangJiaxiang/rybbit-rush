@@ -1,6 +1,15 @@
 # Enhanced 变更记录
 
-## 2026-12-27 · 本地体验版
+## 2026-12-27 · enhanced 开发版
+
+- 新增[跨会话漏斗](CROSS-SESSION-FUNNELS.md)。默认会话模式不变，支持按站点内已识别用户统计，按分钟、小时、天设置转化时间窗，含列表、对比、明细、回放筛选、REST 和 MCP。
+- 长日期范围在窄屏上换行，保留日期翻页控件。
+
+## 2026-12-27 · 首批社区镜像
+
+`community` 快进至 `730b1af7`。[自动构建](https://github.com/iWangJiaxiang/rybbit-rush/actions/runs/52095673531)通过。两个 GHCR 镜像的 `community`、`latest` 和对应 SHA 标签在发布时均已核对，包含 amd64 与 arm64。跨会话漏斗在该提交之后开发。
+
+## 2026-12-27 · 初始隔离验证
 
 基线为 Rybbit 2.10.0 的社区分支 `aea6cd97`。下表按提交顺序排列。每项均可以在新分支单独撤回。原作者和源提交保留在 Git 提交信息与[审查表](PR-REVIEW.md)中。
 

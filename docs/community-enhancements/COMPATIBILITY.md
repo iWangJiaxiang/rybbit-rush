@@ -18,12 +18,13 @@
 - #1428 保留现有 URL、时区和带时分区间接口。修正整日区间切换。对于原先按重叠日期人工拼接的分析，请重新核对边界日。
 - 五个补丁都不需要 PostgreSQL Migration、ClickHouse DDL、Redis 键变更、数据修复、额外后台任务或新配置开关。没有修改现有服务端权限、组织模型、脚本采集格式或对外 API 契约。
 
-## 三种统计能力的边界
+## 统计能力的边界
 
 | 能力 | 实际键与实现 | 本轮核实 |
 |---|---|---|
 | A/B 跨会话 | [实验结果](../../server/src/api/experiments/getExperimentResults.ts)以站内访客 `visitor_id` 为单位，缺失时回退会话。首个曝光后的目标可在后续会话计一次 | 写作站点 976 个实验单位、105 次转化。37 人在后续会话购买 |
-| 普通漏斗 | [普通漏斗](../../server/src/api/analytics/funnels/getFunnel.ts)按 `session_id` 完成有序步骤。#925 增加资料展示 | 同站同窗口按曝光、购买两个事件分析，976 次曝光会话中 68 次在会话内购买。另一个从首页开始的漏斗可计回访购买 |
+| 默认会话漏斗 | [普通漏斗](../../server/src/api/analytics/funnels/getFunnel.ts)按 `session_id` 完成有序步骤。#925 增加资料展示 | 同站同窗口按曝光、购买两个事件分析，976 次曝光会话中 68 次在会话内购买。另一个从首页开始的漏斗可计回访购买 |
+| [跨会话漏斗](CROSS-SESSION-FUNNELS.md) | 仅用站点内非空的 `identified_user_id`，从首次合格入口计算期限 | 494 位已识别用户中，7 天内有 100 人购买，30 天内有 105 人购买 |
 | 跨设备与跨产品 | [用户表达式](../../server/src/api/analytics/utils/effectiveUserId.ts)优先用站点主动传入的 `identified_user_id`，空值回退设备 `user_id`。Rollup 逐站求和 | 用编译后的表达式和 ClickHouse VALUES 验证。两设备同账号加两匿名设备为 3 人，另一站同账号单列 1 人。没有验证两台真机的 identify、匿名历史回填或账号迁移 |
 
 ## 环境限制

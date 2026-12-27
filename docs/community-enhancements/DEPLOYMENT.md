@@ -21,7 +21,9 @@ python3 -B preview/check_mcp.py
 
 ## 使用离线交付包
 
-完整源码 ZIP 可在新目录解压使用，省略下方的 `git switch`。Git 增量包需要已包含社区提交 `aea6cd97` 的本地仓库。先运行 `git bundle verify /path/to/rybbit-enhanced.bundle`。在没有同名分支的新检出中，运行 `git fetch /path/to/rybbit-enhanced.bundle refs/heads/enhanced:refs/heads/enhanced`。若已有同名分支，将目标引用换成未使用的名称，避免覆盖。两个包都不含运行时配置、数据库、账号口令、容器镜像或 node_modules。
+跨会话漏斗版提供 `rybbit-funnels.zip` 和 `rybbit-funnels.bundle`。增量包基于社区提交 `730b1af7`，使用前在对应仓库运行 `git bundle verify /path/to/rybbit-funnels.bundle`。可用 `git fetch /path/to/rybbit-funnels.bundle refs/heads/enhanced` 读取，再用 `git switch -c review/funnels FETCH_HEAD` 检出到尚未使用的分支，后续构建保持在该分支上。
+
+首批增强版的完整源码 ZIP 和跨会话漏斗版的完整源码 ZIP 都可在新目录解压使用，省略下方的 `git switch`。首批增强版的 Git 增量包需要已包含社区提交 `aea6cd97` 的本地仓库。先运行 `git bundle verify /path/to/rybbit-enhanced.bundle`。在没有同名分支的新检出中，运行 `git fetch /path/to/rybbit-enhanced.bundle refs/heads/enhanced:refs/heads/enhanced`。若已有同名分支，将目标引用换成未使用的名称，避免覆盖。两个包都不含运行时配置、数据库、账号口令、容器镜像或 node_modules。
 
 ## 新机器从源码启动
 
@@ -54,7 +56,7 @@ python3 -B preview/verify.py
 
 1. 管理员打开 `/admin?tab=sites`，查看近 24 小时和 30 天全部事件数。主页选择写作工具，对比来源、页面排行、事件和用户。只读成员只能看到这一个站点。
 2. 本次写作工具编号为 3。在 `/3/main` 选择 2026 年 12 月 8 至 14 日，点击左箭头应为 1 至 7 日，刷新再向右应回到 8 至 14 日。新建环境可以换成任意已结束的完整一周。
-3. 打开 `/3/dashboards/3` 查看访问趋势与 AI 任务。通过 `/3/funnels`、`/3/experiments` 对比单会话购买和实验转化。在 `/rollup` 可看多站合计，不能当作跨站唯一人数。
+3. 打开 `/3/dashboards/3` 查看访问趋势与 AI 任务。在 `/3/funnels` 对比[单会话和跨会话购买](CROSS-SESSION-FUNNELS.md)，在 `/3/experiments` 另看实验转化。在 `/rollup` 可看多站合计，不能当作跨站唯一人数。
 4. 体验真实埋点时，用另一个浏览器窗口打开 `/interaction.html?site=3&utm_source=com.openai.chatgpt&utm_medium=cpc` 或 `/interaction.html?site=3&utm_source=com.google.Gmail`。多次点击生成示例摘要，保持 30 秒以上再离开。页面仅加载本机脚本，新增事件带 `preview-interaction`。两个来源分别落为 `Paid AI` 和 `Email`。同一会话只会按既有归因口径显示一个主渠道，建议在事件明细或 SQL 查看每次浏览。
 5. 在 `/3/replay` 选择录制日期，点击播放，观察摘要文字变化。短视频需调低默认 30 秒的最短时长。已有录像日期为 2026-12-27。只在这个模拟页面上交互，不输入真实内容。体验环境没有热图。
 6. 用查询页在写作站点执行下列只读 SQL，时间选择录制日。自托管 SQL 只使用授权范围内的 `scoped_events`。禁用外部 CDN 时编辑器资源可受限，数据也可通过仪表板和站点接口核对。

@@ -1,10 +1,10 @@
 # Rybbit Enhanced
 
-**2026-12-27 · 本地体验版**　以 Rybbit 2.10.0、社区提交 `aea6cd97` 为基础。在本地 `enhanced` 集成 5 个社区补丁，另修复 1 个回放首屏问题。没有改动现有 `community`、上游镜像分支或生产系统，没有推送或发布镜像。NAS 实际运行版本未确认。
+**2026-12-27 · Rybbit 2.10.0**　增强版首批 5 个社区补丁和回放首屏修复已随 `730b1af7` 合入 `community`，[构建与发布](https://github.com/iWangJiaxiang/rybbit-rush/actions/runs/52095673531)通过。前后端 GHCR 镜像均支持 Linux amd64 和 arm64。新增的[跨会话漏斗](CROSS-SESSION-FUNNELS.md)在 `enhanced` 单独开发。
 
 ![六个模拟站点的汇总页](screenshots/rollup.png)
 
-**验证状态**　分套件 4,613 项通过，类型检查、生产构建和本地 amd64 镜像通过。默认四并发下遇到超时，后端降低并发后整套通过。干净检出的 lint 返回成功但规则为空。详情见[测试报告](TEST-REPORT.md)。体验版已经运行，不代表已在生产环境验证。
+**首批补丁验证**　分套件 4,613 项通过，类型检查、生产构建和本地 amd64 镜像通过。默认四并发下遇到超时，后端降低并发后整套通过。干净检出的 lint 返回成功但规则为空。详情见[测试报告](TEST-REPORT.md)。体验版已经运行，不代表已在生产环境验证。
 
 ## 先体验什么
 
@@ -12,7 +12,7 @@
 
 - 用管理员打开[站点管理截图](screenshots/admin.png)对应的 `/admin?tab=sites`，核对 24 小时和 30 天的全部事件。再用观察员浏览，应该只见写作工具站点。
 - 在写作站点[主面板](screenshots/dates-utm.png)的 UTM 页签查看微信、B 站、小红书、知乎及百度。切换 12 月 8–14 日，前一段应是 1–7 日。用本机互动页验证 ChatGPT 付费与 Gmail 来源。
-- 对比[单会话漏斗](screenshots/funnel.png)和[实验](screenshots/ab.png)。按相同的实验曝光和购买步骤，普通漏斗计入 68 次购买，A/B 计入 105 次，其中 37 次购买发生在后续会话。
+- 查看[两种漏斗对比](screenshots/funnel-scopes.png)。用相同的曝光和购买步骤，单会话漏斗计入 68 次购买，30 天内跨会话漏斗计入 105 位付费用户。[实验](screenshots/ab.png)另按实验单位统计。
 - 打开[仪表板](screenshots/dashboard.png)查看 AI 任务成功、失败与额度消耗。在 `/3/replay` 选择 12 月 27 日，播放[写作工具模拟录像](screenshots/play-1560.png)，已核对[窄屏显示](screenshots/play-390.png)和实际文字变化。
 
 ## 取舍
@@ -41,4 +41,4 @@
 | 判断官方是否已接管、消除重复和更新稳定版 | [上游同步](UPSTREAM-SYNC.md) |
 | PostHog 差距、社区成果与开发顺序 | [路线图](ROADMAP.md) |
 
-下一项建议是单站点内可选的已识别用户跨会话漏斗，保留普通会话口径，先跑通渠道、首次 AI 任务成功、7 日回访、30 日付费。
+[跨会话漏斗使用说明](CROSS-SESSION-FUNNELS.md)包含时间窗口、筛选归因、接口示例及回退方式。
