@@ -3,6 +3,9 @@ import { useIntersectionObserver } from "@uidotdev/usehooks";
 import { Loader2, Video } from "lucide-react";
 import { useExtracted } from "next-intl";
 import { NothingFound } from "../../../../components/NothingFound";
+import { useConfigs } from "@/lib/configs";
+import { IS_CLOUD } from "@/lib/const";
+import { ClickHeatmapDialog } from "./ClickHeatmapDialog";
 import { ReplayCard, ReplayCardSkeleton } from "./ReplayCard";
 import { useGetSessionReplays } from "../../../../api/analytics/hooks/sessionReplay/useGetSessionReplays";
 import { SessionReplayListItem } from "../../../../api/analytics/endpoints";
@@ -14,6 +17,7 @@ import { cn, formatter } from "../../../../lib/utils";
 
 export function ReplayList({ onSelect }: { onSelect?: () => void }) {
   const t = useExtracted();
+  const { configs } = useConfigs();
   const { sessionId, setSessionId, minDuration, setMinDuration } = useReplayStore(
     useShallow(s => ({
       sessionId: s.sessionId,
@@ -92,6 +96,10 @@ export function ReplayList({ onSelect }: { onSelect?: () => void }) {
           <span>{t("s")}</span>
         </label>
       </div>
+
+      {!IS_CLOUD && configs?.heatmapsEnabled && data?.pages[0]?.data && (
+        <ClickHeatmapDialog replays={data.pages[0].data} />
+      )}
 
       {/* List */}
       <div className="rounded-lg border border-neutral-100 dark:border-neutral-800 bg-white dark:bg-neutral-900 flex flex-col flex-1 min-h-0 overflow-hidden">

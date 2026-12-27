@@ -12,6 +12,7 @@ interface Configs {
   /** Label of the OpenID Connect login button; null when the server has none configured. */
   oidcProviderName?: string | null;
   oidcIssuer?: string | null;
+  heatmapsEnabled?: boolean;
 }
 
 export function useConfigs() {
