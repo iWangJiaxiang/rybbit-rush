@@ -1,11 +1,11 @@
 # Rybbit Rush 社区版
 
-在 `community` 维护自用版本，提前试用选定的社区 PR。下面的镜像沿用上游的 Dockerfile、端口和环境变量，支持 `linux/amd64` 和 `linux/arm64`。
+在 `community` 维护自用版本，提前试用选定的社区 PR。下面的镜像沿用上游的 Dockerfile、端口和环境变量，支持 `linux/amd64` 和 `linux/arm64`，均可匿名拉取。
 
 | Compose 服务 | 社区镜像 |
 | --- | --- |
-| `client` | `ghcr.io/iwangjiaxiang/rybbit-rush-client:latest` |
-| `backend` | `ghcr.io/iwangjiaxiang/rybbit-rush-backend:latest` |
+| [`client`](https://github.com/iWangJiaxiang/rybbit-rush/pkgs/container/rybbit-rush-client) | `ghcr.io/iwangjiaxiang/rybbit-rush-client:latest` |
+| [`backend`](https://github.com/iWangJiaxiang/rybbit-rush/pkgs/container/rybbit-rush-backend) | `ghcr.io/iwangjiaxiang/rybbit-rush-backend:latest` |
 
 ## 切换已有部署
 
@@ -29,7 +29,6 @@ docker compose ps backend client
 - 面向 `community` 的 PR 运行现有测试，纯 Markdown 变更除外。PR 不登录 GHCR，也不发布镜像。
 - 推送到 `community` 时，[Community images](https://github.com/iWangJiaxiang/rybbit-rush/actions/workflows/docker-publish.yml) 运行测试并在两种架构上分别构建前后端。测试和四项构建全部成功后才发布多架构标签。重跑旧提交只更新它的 SHA 标签。
 - 新 fork 首次使用时，在 [Actions](https://github.com/iWangJiaxiang/rybbit-rush/actions) 启用工作流。若启用前已推送，在 **Community images → Run workflow** 中选择 `community`。发布使用内置 `GITHUB_TOKEN`，无需另配发布密钥。
-- GHCR 新包默认私有。要允许匿名拉取，仓库所有者需在 [Packages](https://github.com/iWangJiaxiang?tab=packages&repo_name=rybbit-rush) 分别将两个包设为 Public。保留私有时，在部署主机上用有包读取权限的账号和带 `read:packages` 权限的 classic PAT 执行 `docker login ghcr.io`。
 
 ## 同步和合入
 
