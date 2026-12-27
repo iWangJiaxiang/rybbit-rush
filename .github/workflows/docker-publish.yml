@@ -1,255 +1,123 @@
-name: Docker Publish
+name: Community images
 
 on:
   push:
-    branches:
-      - master
-    tags:
-      - "v*"
-  pull_request:
-    branches:
-      - master
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
+    branches: [community]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: community-images-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-client:
-    name: Build Client Images
+  tests:
+    if: github.ref == 'refs/heads/community'
+    uses: ./.github/workflows/test.yml
+
+  build:
+    if: github.ref == 'refs/heads/community'
+    name: Build ${{ matrix.component.name }} (${{ matrix.platform.arch }})
+    runs-on: ${{ matrix.platform.runner }}
     permissions:
       contents: read
       packages: write
-    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux/amd64
-          - os: ubuntu-24.04-arm
-            platform: linux/arm64
-
+        component:
+          - name: client
+            dockerfile: client/Dockerfile
+          - name: backend
+            dockerfile: server/Dockerfile
+        platform:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      COMPONENT: ${{ matrix.component.name }}
+      ARCH: ${{ matrix.platform.arch }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
-          username: ${{ github.repository_owner }}
+          username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Set env vars
-        run: |
-          # Define platform pair (e.g., linux-amd64) and save to environment variables
-          platform=${{ matrix.platform }}
-          echo "PLATFORM_PAIR=${platform//\//-}" >> $GITHUB_ENV
+      - name: Set lowercase image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-$COMPONENT" >> "$GITHUB_ENV"
 
-          # Define repository owner in lowercase for GHCR and save to env
-          echo "REPO_OWNER=$(echo ${{ github.repository_owner }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
-
-          # Set short git commit SHA then save to env
-          calculatedSha=$(git rev-parse --short HEAD)
-          echo "COMMIT_SHORT_SHA=$calculatedSha" >> $GITHUB_ENV
-      - name: Extract metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ env.REPO_OWNER }}/rybbit-client
-      - name: Build (no push on purpose)
+      - name: Push by digest without moving any tags
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: ./client/Dockerfile
-          platforms: ${{ matrix.platform }}
-          labels: ${{ steps.meta.outputs.labels }}
-          outputs: type=image,"name=ghcr.io/${{ env.REPO_OWNER }}/rybbit-client",push-by-digest=true,name-canonical=true
-          push: "${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}"
-      - name: Export digests
+          file: ${{ matrix.component.dockerfile }}
+          platforms: linux/${{ matrix.platform.arch }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ env.COMPONENT }}-${{ env.ARCH }}
+          cache-to: type=gha,mode=max,scope=${{ env.COMPONENT }}-${{ env.ARCH }},ignore-error=true
+
+      - name: Save image reference
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          # Create a temporary directory to store digests
-          mkdir -p /tmp/digests
-          # Save the digests of client images
-          echo "${{ steps.build.outputs.digest }}" > /tmp/digests/client-${{ env.PLATFORM_PAIR }}
-      - uses: actions/upload-artifact@v4
+          test -n "$DIGEST"
+          echo "$IMAGE@$DIGEST" > "$RUNNER_TEMP/$COMPONENT-$ARCH"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: digests-client-${{ env.PLATFORM_PAIR }}
-          path: "/tmp/digests/*"
+          name: digest-${{ env.COMPONENT }}-${{ env.ARCH }}
+          path: ${{ runner.temp }}/${{ env.COMPONENT }}-${{ env.ARCH }}
+          if-no-files-found: error
           retention-days: 1
 
-  build-backend:
-    name: Build Backend Images
-    permissions:
-      contents: read
-      packages: write
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux/amd64
-          - os: ubuntu-24.04-arm
-            platform: linux/arm64
-
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.repository_owner }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Set env vars
-        run: |
-          # Define platform pair (e.g., linux-amd64) and save to environment variables
-          platform=${{ matrix.platform }}
-          echo "PLATFORM_PAIR=${platform//\//-}" >> $GITHUB_ENV
-
-          # Define repository owner in lowercase for GHCR and save to env
-          echo "REPO_OWNER=$(echo ${{ github.repository_owner }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
-
-          # Set short git commit SHA then save to env
-          calculatedSha=$(git rev-parse --short HEAD)
-          echo "COMMIT_SHORT_SHA=$calculatedSha" >> $GITHUB_ENV
-      - name: Extract metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ env.REPO_OWNER }}/rybbit-backend
-      - name: Build (no push on purpose)
-        id: build
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./server/Dockerfile
-          platforms: ${{ matrix.platform }}
-          labels: ${{ steps.meta.outputs.labels }}
-          outputs: type=image,"name=ghcr.io/${{ env.REPO_OWNER }}/rybbit-backend",push-by-digest=true,name-canonical=true
-          push: "${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}"
-      - name: Export digests
-        run: |
-          # Create a temporary directory to store digests
-          mkdir -p /tmp/digests
-          # Save the digests of backend images
-          echo "${{ steps.build.outputs.digest }}" > /tmp/digests/backend-${{ env.PLATFORM_PAIR }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: digests-backend-${{ env.PLATFORM_PAIR }}
-          path: "/tmp/digests/*"
-          retention-days: 1
-
-  publish-images:
-    name: Merge & Push Multi-arch Manifests
-    permissions:
-      contents: read
-      packages: write
-    needs:
-      - build-client
-      - build-backend
-    if: "${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}"
+  publish:
+    name: Publish multi-platform images
+    needs: [tests, build]
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - name: Download digests
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: /tmp/digests
-          pattern: "digests-*"
+          pattern: digest-*
+          path: digests
           merge-multiple: true
-      - name: Set env vars
-        run: |
-          # Define repository owner in lowercase for GHCR and save to env
-          echo "REPO_OWNER=$(echo ${{ github.repository_owner }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
-          username: ${{ github.repository_owner }}
+          username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@v3
-      - name: Metadata client
-        id: meta-client
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ env.REPO_OWNER }}/rybbit-client
-          tags: |
-            # Add 'latest' tag only if this is a version tag (e.g., v1.2.3)
-            ${{ startsWith(github.ref, 'refs/tags/v') && 'type=raw,value=latest,priority=901' || '' }}
 
-            # Add the version tag itself (e.g., v1.2.3)
-            ${{ startsWith(github.ref, 'refs/tags/v') && format('type=raw,value={0},priority=900', github.ref_name) || '' }}
-
-            # For pull requests, add PR number tag
-            ${{ github.event_name == 'pull_request' && format('type=raw,value=pr-{0},priority=850', github.event.number) || '' }}
-
-            # Always add 'edge' tag for build on latest commit indicator
-            type=edge,priority=800
-
-            # Always add short SHA tag for traceability
-            type=sha,priority=700
-      - name: Push manifest client
-        working-directory: /tmp/digests
+      - name: Create and verify both manifests
         env:
-          TAGS_JSON: ${{ steps.meta-client.outputs.json }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
-          digests=""
+          # A rerun of an older commit must not roll back the deployment tags.
+          current_head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/community" --jq .object.sha)
+          for component in client backend; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$component"
+            tags=(--tag "$image:sha-$GITHUB_SHA")
+            if [[ "$current_head" == "$GITHUB_SHA" ]]; then
+              tags+=(--tag "$image:community" --tag "$image:latest")
+            fi
 
-          # Collect all the digests for the client component
-          for file in client-*; do
-            digest=$(cat "$file")
-            digests+="ghcr.io/${{ env.REPO_OWNER }}/rybbit-client@${digest} "
+            docker buildx imagetools create "${tags[@]}" \
+              "$(<"digests/$component-amd64")" \
+              "$(<"digests/$component-arm64")"
+
+            docker buildx imagetools inspect "$image:sha-$GITHUB_SHA" --raw |
+              jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | contains(["amd64", "arm64"])'
           done
-
-          # Create a manifest list and push to GHCR
-          docker buildx imagetools create \
-            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$TAGS_JSON") \
-            $digests
-      - name: Metadata backend
-        id: meta-backend
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ env.REPO_OWNER }}/rybbit-backend
-          tags: |
-            # Add 'latest' tag only if this is a version tag (e.g., v1.2.3)
-            ${{ startsWith(github.ref, 'refs/tags/v') && 'type=raw,value=latest,priority=901' || '' }}
-
-            # Add the version tag itself (e.g., v1.2.3)
-            ${{ startsWith(github.ref, 'refs/tags/v') && format('type=raw,value={0},priority=900', github.ref_name) || '' }}
-
-            # For pull requests, add PR number tag
-            ${{ github.event_name == 'pull_request' && format('type=raw,value=pr-{0},priority=850', github.event.number) || '' }}
-
-            # Always add 'edge' tag for build on latest commit indicator
-            type=edge,priority=800
-
-            # Always add short SHA tag for traceability
-            type=sha,priority=700
-      - name: Push manifest backend
-        working-directory: /tmp/digests
-        env:
-          TAGS_JSON: ${{ steps.meta-backend.outputs.json }}
-        run: |
-          digests=""
-
-          # Collect all the digests for the backend component
-          for file in backend-*; do
-            digest=$(cat "$file")
-            digests+="ghcr.io/${{ env.REPO_OWNER }}/rybbit-backend@${digest} "
-          done
-
-          # Create a manifest list and push to GHCR
-          docker buildx imagetools create \
-            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$TAGS_JSON") \
-            $digests
-      - name: Inspect client images
-        run: |
-          # Inspect the client image to verify the push
-          echo "Inspecting client..."
-          docker buildx imagetools inspect ghcr.io/${{ env.REPO_OWNER }}/rybbit-client:${{ steps.meta-client.outputs.version }}
-      - name: Inspect backend images
-        run: |-
-          # Inspect the backend image to verify the push
-          echo "Inspecting backend..."
-          docker buildx imagetools inspect ghcr.io/${{ env.REPO_OWNER }}/rybbit-backend:${{ steps.meta-backend.outputs.version }}

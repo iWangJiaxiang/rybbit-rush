@@ -1,3 +1,7 @@
+> **Rybbit Rush 社区版** · [镜像、部署和上游同步](COMMUNITY.md) · [构建记录](https://github.com/iWangJiaxiang/rybbit-rush/actions/workflows/docker-publish.yml)
+>
+> 在 `community` 提前合入选定的社区 PR。默认 Compose 使用本仓库发布的前后端镜像，`master` 仅跟踪 [Rybbit 上游](https://github.com/rybbit-io/rybbit)。
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/public/rybbit/horizontal_white.svg">

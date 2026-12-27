@@ -1,14 +1,15 @@
 name: Tests
 
 on:
-  push:
-    branches:
-      - master
+  workflow_call:
   pull_request:
     branches:
-      - master
+      - community
     paths-ignore:
       - "**.md"
+
+permissions:
+  contents: read
 
 # A newer push to the same branch makes an in-flight run obsolete.
 concurrency:
