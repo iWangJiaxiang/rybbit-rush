@@ -1,11 +1,15 @@
 import { FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
 import { analyticsRoute, runAnalyticsQuery } from "./utils/analyticsQuery.js";
 import { effectiveUserId } from "./utils/effectiveUserId.js";
 
 interface GetLiveUsercountRequest {
   Params: { siteId: string };
-  Querystring: { minutes: number };
+  Querystring: { minutes?: string };
 }
+
+// Both arguments are bound as Int32 parameters in ClickHouse.
+const positiveInt32 = z.coerce.number().int().positive().max(2_147_483_647);
 
 // Counts people, not sessions: the label is "users online", and a visitor whose
 // session lapses and restarts inside the window is one person, not two.
@@ -15,17 +19,20 @@ export const buildLiveUsercountQuery = () =>
 export const getLiveUsercount = analyticsRoute<GetLiveUsercountRequest>(
   "live user count",
   async (req: FastifyRequest<GetLiveUsercountRequest>, res: FastifyReply) => {
-    const { siteId } = req.params;
-    const { minutes } = req.query;
+    const siteId = positiveInt32.safeParse(req.params.siteId);
+    const minutes = positiveInt32.safeParse(req.query.minutes ?? 5);
+    if (!siteId.success || !minutes.success) {
+      return res.status(400).send({ error: "Site ID and minutes must be positive integers" });
+    }
 
     const result = await runAnalyticsQuery<{ count: number }>({
       query: buildLiveUsercountQuery(),
       params: {
-        siteId: Number(siteId),
-        minutes: Number(minutes || 5),
+        siteId: siteId.data,
+        minutes: minutes.data,
       },
     });
 
-    return res.send({ count: result[0].count });
+    return res.send({ count: result[0]?.count ?? 0 });
   }
 );
