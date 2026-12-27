@@ -161,7 +161,12 @@ WHERE
   `;
   }
 
-  return `
+  // Only the first visit is independent of the selected sessions. With
+  // no time or dimension filter the aggregate already has the full history.
+  const needsLifetimeFirstSeen = Boolean(timeStatement.trim() || filteredSessionsCTE);
+  const orderBy = `${actualSortBy} ${actualSortOrder}, effective_user_id ASC`;
+  const pagination = "LIMIT {limit:Int32} OFFSET {offset:Int32}";
+  const aggregatedUsers = `
 WITH ${filteredSessionsCTE ? `${filteredSessionsCTE},` : ""}
 AggregatedUsers AS (
     SELECT
@@ -187,7 +192,7 @@ AggregatedUsers AS (
         countIf(type = 'custom_event') AS events,
         count(distinct session_id) AS sessions,
         max(timestamp) AS last_seen,
-        min(timestamp) AS first_seen,
+        ${needsLifetimeFirstSeen ? "" : "min(timestamp) AS first_seen,"}
         argMax(tag, timestamp) AS tag
     FROM (
         SELECT *
@@ -200,15 +205,46 @@ AggregatedUsers AS (
     ) AS events
     GROUP BY
         effective_user_id
+)`;
+
+  const qualifiedUsers = `
+    SELECT *
+    FROM AggregatedUsers
+    WHERE 1 = 1
+    ${narrowing.userConditions}`;
+
+  if (!needsLifetimeFirstSeen) {
+    return `${aggregatedUsers}
+${qualifiedUsers}
+ORDER BY ${orderBy}
+${pagination}`;
+  }
+
+  // Usually only the displayed page needs a history lookup. Sorting by
+  // first visit needs all qualifying users before applying the page limit.
+  const sortByFirstSeen = actualSortBy === "first_seen";
+  const selectedUsers = sortByFirstSeen ? "QualifiedUsers" : "PageUsers";
+  const pageLimit = sortByFirstSeen ? "" : `ORDER BY ${orderBy} ${pagination}`;
+  const sortColumn = sortByFirstSeen ? "lifetime.first_seen" : `page.${actualSortBy}`;
+
+  return `${aggregatedUsers},
+${selectedUsers} AS (${qualifiedUsers}
+    ${pageLimit}
+),
+LifetimeFirstSeen AS (
+    SELECT
+        ${effectiveUserId("events")} AS effective_user_id,
+        min(timestamp) AS first_seen
+    FROM events
+    WHERE site_id = {siteId:Int32}
+        AND ${effectiveUserId("events")} IN (SELECT effective_user_id FROM ${selectedUsers})
+    GROUP BY effective_user_id
 )
-SELECT
-    *
-FROM AggregatedUsers
-WHERE 1 = 1
-${narrowing.userConditions}
-ORDER BY ${actualSortBy} ${actualSortOrder}, effective_user_id ASC
-LIMIT {limit:Int32} OFFSET {offset:Int32}
-  `;
+SELECT page.*, lifetime.first_seen AS first_seen
+FROM ${selectedUsers} AS page
+INNER JOIN LifetimeFirstSeen AS lifetime USING (effective_user_id)
+ORDER BY ${sortColumn} ${actualSortOrder}, page.effective_user_id ASC
+${sortByFirstSeen ? pagination : ""}`;
 };
 
 export const getUsers = analyticsRoute<GetUsersRequest>(

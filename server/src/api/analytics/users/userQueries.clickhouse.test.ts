@@ -92,6 +92,24 @@ describe.skipIf(!process.env.CLICKHOUSE_TEST_URL)("Users page queries against Cl
     expect(await list(period)).toEqual({ ids: ["cy", "ann", "dee", "bob", "dev-b", "dev-a"], total: 6 });
   });
 
+  it("paginates by lifetime first visit without inflating period totals", async () => {
+    const query = { ...period, sort_by: "first_seen", sort_order: "asc" };
+    const rows = await run<{ sessions: number | string; pageviews: number | string }>(buildUsersQuery(query, 1, null), {
+      siteId: 1,
+      limit: 1,
+      offset: 1,
+    });
+    expect(rows).toMatchObject([
+      {
+        effective_user_id: "ann",
+        first_seen: "2026-07-15 09:00:00",
+        last_seen: "2026-09-12 09:00:00",
+      },
+    ]);
+    expect(Number(rows[0].sessions)).toBe(3);
+    expect(Number(rows[0].pageviews)).toBe(2);
+  });
+
   it.each<[string, Partial<Query>, UserScope | null, string[]]>([
     ["identified only", { identified_only: "true" }, null, ["cy", "ann", "dee", "bob"]],
     ["a minimum session count", { min_sessions: "2" }, null, ["cy", "ann"]],
