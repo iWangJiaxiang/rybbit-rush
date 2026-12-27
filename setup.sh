@@ -86,6 +86,12 @@ if [ -z "$DOMAIN_NAME" ]; then
   exit 1
 fi
 
+# Existing deployments keep their original authentication and database settings.
+if [[ -e .env || -L .env ]]; then
+  echo "A .env file already exists. Edit it and restart the services to change your settings." >&2
+  exit 1
+fi
+
 BASE_URL="https://${DOMAIN_NAME}"
 
 # Generate a secure random secret for BETTER_AUTH_SECRET
@@ -99,7 +105,9 @@ else
     exit 1
 fi
 
-# Create or overwrite the .env file
+# Keep secrets private and refuse to replace a file created by another setup process.
+umask 077
+set -o noclobber
 echo "Creating .env file..."
 
 # Start building the .env file with required variables

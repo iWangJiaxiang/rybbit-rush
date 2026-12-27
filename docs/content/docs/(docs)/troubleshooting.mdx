@@ -83,16 +83,22 @@ docker compose --profile with-webserver down --rmi all --volumes --remove-orphan
 
 ### After Cleanup
 
-Once you've completed the cleanup, set Rybbit up again by running the setup script, which creates a new `.env` file and starts the services:
+For an existing installation, keep the original `.env` so the authentication secret and database settings stay consistent. If you still have the data volumes but lost the file, restore it from backup before starting the services.
+
+```bash
+docker compose --profile with-webserver up -d
+```
+
+For a fresh installation, the setup script creates a new `.env` and starts the services. It stops if `.env` already exists.
 
 ```bash
 ./setup.sh your.domain.name
 ```
 
-If you'd rather write `.env` yourself, copy `.env.example`, set `DOMAIN_NAME` and `BETTER_AUTH_SECRET` (generate it with `openssl rand -hex 32`), then start the services:
+To configure a fresh installation manually, copy `.env.example`, set `DOMAIN_NAME` and `BETTER_AUTH_SECRET` (generate it with `openssl rand -hex 32`), then start the services:
 
 ```bash
-cp .env.example .env
+cp -n .env.example .env
 # Edit .env, then start everything including the Caddy webserver:
 docker compose --profile with-webserver up -d
 ```
