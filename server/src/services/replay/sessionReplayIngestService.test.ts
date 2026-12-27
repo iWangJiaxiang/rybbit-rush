@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   resolveReplaySession: vi.fn(),
   chargeReplaySessionBudget: vi.fn(),
   storeBatch: vi.fn(),
-  r2Enabled: false,
+  storageEnabled: false,
 }));
 
 vi.mock("../../db/clickhouse/clickhouse.js", () => ({
@@ -31,9 +31,9 @@ vi.mock("../userId/userIdService.js", () => ({
   },
 }));
 
-vi.mock("../storage/r2StorageService.js", () => ({
-  r2Storage: {
-    isEnabled: () => mocks.r2Enabled,
+vi.mock("../storage/replayStorage.js", () => ({
+  replayStorage: {
+    isWriteEnabled: () => mocks.storageEnabled,
     storeBatch: mocks.storeBatch,
   },
 }));
@@ -73,7 +73,7 @@ describe("SessionReplayIngestService identity", () => {
     );
     mocks.insert.mockResolvedValue(undefined);
     mocks.chargeReplaySessionBudget.mockResolvedValue({ accepted: true, usedBytes: 0 });
-    mocks.r2Enabled = false;
+    mocks.storageEnabled = false;
   });
 
   it("separates identified replay users behind a shared proxy", async () => {
@@ -157,7 +157,7 @@ describe("SessionReplayIngestService session rollover", () => {
     mocks.generateUserId.mockResolvedValue("fingerprint");
     mocks.insert.mockResolvedValue(undefined);
     mocks.chargeReplaySessionBudget.mockResolvedValue({ accepted: true, usedBytes: 0 });
-    mocks.r2Enabled = false;
+    mocks.storageEnabled = false;
   });
 
   it("tells session resolution whether the batch carries a full snapshot", async () => {
@@ -196,7 +196,7 @@ describe("SessionReplayIngestService size cap", () => {
     mocks.resolveReplaySession.mockResolvedValue({ sessionId: "session-1" });
     mocks.insert.mockResolvedValue(undefined);
     mocks.storeBatch.mockResolvedValue("r2-key");
-    mocks.r2Enabled = true;
+    mocks.storageEnabled = true;
   });
 
   it("charges the serialized size of the batch against its session", async () => {
@@ -252,7 +252,7 @@ describe("SessionReplayIngestService batch serialization", () => {
     mocks.insert.mockResolvedValue(undefined);
     mocks.chargeReplaySessionBudget.mockResolvedValue({ accepted: true, usedBytes: 0 });
     mocks.storeBatch.mockResolvedValue("r2-key");
-    mocks.r2Enabled = true;
+    mocks.storageEnabled = true;
   });
 
   it("hands R2 the per-event strings, which join to the serialized data array", async () => {
@@ -300,6 +300,7 @@ describe("SessionReplayIngestService batch serialization", () => {
 
     await service.recordEvents(42, { userId: "", events, metadata: { pageUrl: "https://example.com/" } }, requestMeta);
 
+    expect(mocks.storeBatch).not.toHaveBeenCalled();
     const metadataRow = mocks.insert.mock.calls[1][0].values[0];
     expect(metadataRow.start_time).toBe(toClickHouseDateTime(new Date(base)));
     expect(metadataRow.end_time).toBe(toClickHouseDateTime(new Date(base + 199_999)));

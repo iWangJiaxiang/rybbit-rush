@@ -7,6 +7,7 @@ import { importStatus, sites } from "../../db/postgres/schema.js";
 import { IS_CLOUD } from "../../lib/const.js";
 import { validateIPPattern } from "../../lib/ipUtils.js";
 import { detectPlatform } from "../lifecycleEmails/platformDetect.js";
+import { deleteReplayObjects } from "../replay/deleteReplayObjects.js";
 import { usageService } from "../usageService.js";
 import { siteConfig, type SiteConfigData } from "../../lib/siteConfig.js";
 
@@ -556,6 +557,10 @@ class SiteConfigurationLifecycle {
   }
 
   private async deleteReplayData(siteId: number): Promise<void> {
+    const where = "site_id = {siteId:UInt32}";
+    const params = { siteId };
+    await deleteReplayObjects(where, params);
+
     // A lightweight DELETE is a mutation, and mutations on a table run one at a
     // time. The replay tables also take the identity backfill's UPDATE
     // mutations, so a DELETE that waits for completion (the default,
@@ -567,13 +572,13 @@ class SiteConfigurationLifecycle {
     const settings = { lightweight_deletes_sync: "0" };
     await Promise.all([
       clickhouse.command({
-        query: "DELETE FROM session_replay_events WHERE site_id = {id:UInt32}",
-        query_params: { id: siteId },
+        query: `DELETE FROM session_replay_events WHERE ${where}`,
+        query_params: params,
         clickhouse_settings: settings,
       }),
       clickhouse.command({
-        query: "DELETE FROM session_replay_metadata_v2 WHERE site_id = {id:UInt32}",
-        query_params: { id: siteId },
+        query: `DELETE FROM session_replay_metadata_v2 WHERE ${where}`,
+        query_params: params,
         clickhouse_settings: settings,
       }),
     ]);

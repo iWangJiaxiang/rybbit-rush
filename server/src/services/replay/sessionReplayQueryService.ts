@@ -7,7 +7,8 @@ import {
 import { processResults } from "../../api/analytics/utils/utils.js";
 import { getTimeStatement } from "../../api/analytics/utils/timeWindow.js";
 import { FilterParams } from "@rybbit/shared";
-import { r2Storage } from "../storage/r2StorageService.js";
+import { replayStorage } from "../storage/replayStorage.js";
+import { deleteReplayObjects } from "./deleteReplayObjects.js";
 import { getFilterStatement } from "../../api/analytics/utils/getFilterStatement.js";
 import { matchesUser } from "../../api/analytics/utils/effectiveUserId.js";
 
@@ -154,26 +155,8 @@ export class SessionReplayQueryService {
   }
 
   async getSessionReplayEvents(siteId: number, sessionId: string): Promise<GetSessionReplayEventsResponse> {
-    // Get metadata
-    const metadataResult = await clickhouse.query({
-      query: `
-        SELECT ${METADATA_COLUMNS}
-        FROM session_replay_metadata_v2
-        FINAL
-        WHERE site_id = {siteId:UInt16}
-          AND session_id = {sessionId:String}
-        LIMIT 1
-      `,
-      query_params: { siteId, sessionId },
-      format: "JSONEachRow",
-    });
-
-    const metadataResults = await processResults<any>(metadataResult);
-    const metadata = metadataResults[0];
-
-    if (!metadata) {
-      throw new Error("Session replay not found for session " + sessionId);
-    }
+    const metadata = await this.getSessionReplayMetadata(siteId, sessionId);
+    if (!metadata) throw new Error("Session replay not found");
 
     // Get events
     const eventsResult = await clickhouse.query({
@@ -203,80 +186,47 @@ export class SessionReplayQueryService {
 
     const eventsResults = await processResults<EventRow>(eventsResult);
 
-    // Group events by batch key for efficient R2 retrieval
-    const eventsByBatch = new Map<string | null, EventRow[]>();
-    eventsResults.forEach(event => {
-      const key = event.event_data_key;
-      if (!eventsByBatch.has(key)) {
-        eventsByBatch.set(key, []);
+    const keys = new Set<string>();
+    for (const event of eventsResults) {
+      if (event.event_data_key) keys.add(event.event_data_key);
+    }
+
+    const objectKeys = Array.from(keys);
+    const batches = new Map<string, unknown[]>();
+    const concurrency = 12;
+    for (let offset = 0; offset < objectKeys.length; offset += concurrency) {
+      const keysToFetch = objectKeys.slice(offset, offset + concurrency);
+      try {
+        await Promise.all(
+          keysToFetch.map(async key => {
+            const data = await replayStorage.getBatch(siteId, sessionId, key);
+            batches.set(key, data);
+          })
+        );
+      } catch {
+        // Never return a partial replay or expose the provider's response.
+        throw new Error("Could not retrieve all replay objects");
       }
-      eventsByBatch.get(key)!.push(event);
+    }
+
+    // Keep the original SQL order, including same-time events split between
+    // ClickHouse and object storage. A valid payload may be false, 0 or null.
+    const events = eventsResults.map(event => {
+      const { timestamp, type, event_data_key, batch_index } = event;
+      if (!event_data_key) return { timestamp, type, data: JSON.parse(event.data) };
+
+      const batch = batches.get(event_data_key);
+      if (
+        !batch ||
+        batch_index === null ||
+        !Number.isInteger(batch_index) ||
+        batch_index < 0 ||
+        batch_index >= batch.length
+      ) {
+        throw new Error("Invalid replay object index");
+      }
+      return { timestamp, type, data: batch[batch_index] };
     });
-
-    // Process batches and reconstruct events
-    const events = [];
-
-    // Separate R2 and ClickHouse batches
-    const r2Batches: Array<[string, EventRow[]]> = [];
-    const clickhouseBatches: Array<[string | null, EventRow[]]> = [];
-
-    for (const [batchKey, batchEvents] of eventsByBatch) {
-      if (batchKey && r2Storage.isEnabled()) {
-        r2Batches.push([batchKey, batchEvents]);
-      } else {
-        clickhouseBatches.push([batchKey, batchEvents]);
-      }
-    }
-
-    // Process ClickHouse batches immediately
-    for (const [_, batchEvents] of clickhouseBatches) {
-      for (const event of batchEvents) {
-        events.push({
-          timestamp: event.timestamp,
-          type: event.type,
-          data: JSON.parse(event.data),
-        });
-      }
-    }
-
-    // Fetch R2 batches in parallel (with increased concurrency for better throughput)
-    const PARALLEL_BATCH_SIZE = 50;
-    const r2Results: Array<{ batchKey: string; batchEvents: EventRow[]; data: any[] | null }> = [];
-
-    for (let i = 0; i < r2Batches.length; i += PARALLEL_BATCH_SIZE) {
-      const batchSlice = r2Batches.slice(i, i + PARALLEL_BATCH_SIZE);
-
-      const promises = batchSlice.map(async ([batchKey, batchEvents]) => {
-        try {
-          const eventDataArray = await r2Storage.getBatch(batchKey);
-          return { batchKey, batchEvents, data: eventDataArray };
-        } catch (error) {
-          console.error(`Failed to fetch R2 batch ${batchKey}:`, error);
-          return { batchKey, batchEvents, data: null };
-        }
-      });
-
-      const results = await Promise.all(promises);
-      r2Results.push(...results);
-    }
-
-    // Process R2 results
-    for (const { batchEvents, data } of r2Results) {
-      if (data) {
-        for (const event of batchEvents) {
-          if (event.batch_index !== null && data[event.batch_index]) {
-            events.push({
-              timestamp: event.timestamp,
-              type: event.type,
-              data: data[event.batch_index],
-            });
-          }
-        }
-      }
-    }
-
-    // Sort events by timestamp (in case batches were processed out of order)
-    events.sort((a, b) => a.timestamp - b.timestamp);
 
     return {
       events,
@@ -302,56 +252,16 @@ export class SessionReplayQueryService {
     return results[0] || null;
   }
 
-  /**
-   * Delete a session replay and all associated data
-   * This includes:
-   * - Events from session_replay_events table
-   * - Metadata from session_replay_metadata table
-   * - R2 stored data (if enabled)
-   */
   async deleteSessionReplay(siteId: number, sessionId: string): Promise<void> {
-    // First, get all R2 keys for this session if R2 is enabled
-    if (r2Storage.isEnabled()) {
-      try {
-        const r2KeysResult = await clickhouse.query({
-          query: `
-            SELECT DISTINCT event_data_key
-            FROM session_replay_events
-            WHERE site_id = {siteId:UInt16}
-              AND session_id = {sessionId:String}
-              AND event_data_key IS NOT NULL
-          `,
-          query_params: { siteId, sessionId },
-          format: "JSONEachRow",
-        });
+    const where = "site_id = {siteId:UInt16} AND session_id = {sessionId:String}";
+    const params = { siteId, sessionId };
+    await deleteReplayObjects(where, params);
 
-        const r2Keys = await processResults<{ event_data_key: string }>(r2KeysResult);
-
-        // Delete all R2 batches in parallel
-        await Promise.all(r2Keys.map(row => r2Storage.deleteBatch(row.event_data_key)));
-      } catch (error) {
-        console.error(`Failed to delete R2 data for session ${sessionId}:`, error);
-        // Continue with ClickHouse deletion even if R2 fails
-      }
+    for (const table of ["session_replay_events", "session_replay_metadata_v2"]) {
+      await clickhouse.command({
+        query: `DELETE FROM ${table} WHERE ${where}`,
+        query_params: params,
+      });
     }
-
-    // Delete from ClickHouse tables
-    await clickhouse.command({
-      query: `
-        DELETE FROM session_replay_events
-        WHERE site_id = {siteId:UInt16}
-          AND session_id = {sessionId:String}
-      `,
-      query_params: { siteId, sessionId },
-    });
-
-    await clickhouse.command({
-      query: `
-        DELETE FROM session_replay_metadata_v2
-        WHERE site_id = {siteId:UInt16}
-          AND session_id = {sessionId:String}
-      `,
-      query_params: { siteId, sessionId },
-    });
   }
 }

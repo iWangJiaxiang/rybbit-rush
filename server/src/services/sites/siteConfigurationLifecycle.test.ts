@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
 
 const mocks = vi.hoisted(() => ({
   clickhouseCommand: vi.fn(),
+  erase: vi.fn(),
   invalidate: vi.fn(),
   getConfig: vi.fn(),
 }));
@@ -53,6 +54,8 @@ vi.mock("../../db/postgres/postgres.js", () => ({
 vi.mock("../../db/clickhouse/clickhouse.js", () => ({
   clickhouse: { command: mocks.clickhouseCommand },
 }));
+
+vi.mock("../replay/deleteReplayObjects.js", () => ({ deleteReplayObjects: mocks.erase }));
 
 vi.mock("../../lib/siteConfig.js", () => ({
   siteConfig: { invalidate: mocks.invalidate, getConfig: mocks.getConfig },
@@ -176,6 +179,7 @@ describe("siteConfigurationLifecycle", () => {
     await siteConfigurationLifecycle.delete(1);
 
     expect(state.deletes).toBe(2);
+    expect(mocks.erase).toHaveBeenCalledWith("site_id = {siteId:UInt32}", { siteId: 1 });
     expect(mocks.clickhouseCommand).toHaveBeenCalledTimes(2);
     expect(mocks.invalidate).toHaveBeenCalledWith(state.site);
   });
@@ -193,6 +197,16 @@ describe("siteConfigurationLifecycle", () => {
 
     await expect(siteConfigurationLifecycle.delete(1)).rejects.toThrow("foreign key violation");
 
+    expect(mocks.clickhouseCommand).not.toHaveBeenCalled();
+    expect(mocks.invalidate).not.toHaveBeenCalled();
+  });
+
+  it("rolls the Site back without deleting indexes when object deletion fails", async () => {
+    mocks.erase.mockRejectedValueOnce(new Error("object store unavailable"));
+
+    await expect(siteConfigurationLifecycle.delete(1)).rejects.toThrow("object store unavailable");
+
+    expect(state.deletes).toBe(0);
     expect(mocks.clickhouseCommand).not.toHaveBeenCalled();
     expect(mocks.invalidate).not.toHaveBeenCalled();
   });

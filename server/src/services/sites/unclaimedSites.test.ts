@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getSubscriptionInner: vi.fn(),
   invalidate: vi.fn(),
   clickhouseCommand: vi.fn(async () => undefined),
+  replayKeys: vi.fn(async () => ({ stream: () => [] })),
   detectPlatform: vi.fn(async () => null),
 }));
 vi.mock("../../db/postgres/postgres.js", async () => {
@@ -15,7 +16,9 @@ vi.mock("../../db/postgres/postgres.js", async () => {
   const client = new PGlite();
   return { db: drizzle(client, { schema }), sql: client };
 });
-vi.mock("../../db/clickhouse/clickhouse.js", () => ({ clickhouse: { command: mocks.clickhouseCommand } }));
+vi.mock("../../db/clickhouse/clickhouse.js", () => ({
+  clickhouse: { command: mocks.clickhouseCommand, query: mocks.replayKeys },
+}));
 vi.mock("../../lib/siteConfig.js", () => ({ siteConfig: { invalidate: mocks.invalidate } }));
 vi.mock("../../api/stripe/getSubscription.js", () => ({ getSubscriptionInner: mocks.getSubscriptionInner }));
 vi.mock("../lifecycleEmails/platformDetect.js", () => ({ detectPlatform: mocks.detectPlatform }));
@@ -203,6 +206,9 @@ describe("cleanup", () => {
     await db.update(sites).set({ claimExpiresAt: null }).where(eq(sites.siteId, legacy.siteId));
     await lifecycle.claim(claimInput(claimed));
     expect(await cleanup.deleteExpiredSites()).toBe(1);
+    expect(mocks.replayKeys).toHaveBeenCalledWith(
+      expect.objectContaining({ query_params: { siteId: expired.siteId } })
+    );
     expect(await readSite(expired.siteId)).toBeUndefined();
     expect(await readSite(fresh.siteId)).toBeDefined();
     expect(await readSite(legacy.siteId)).toBeDefined();

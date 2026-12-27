@@ -7,8 +7,7 @@ import { correctReplayClockSkew } from "./replayClockSkew.js";
 import { parseTrackingData } from "./trackingUtils.js";
 import { sessionsService } from "../sessions/sessionsService.js";
 import { userIdService } from "../userId/userIdService.js";
-import { r2Storage } from "../storage/r2StorageService.js";
-import { siteConfig } from "../../lib/siteConfig.js";
+import { replayStorage } from "../storage/replayStorage.js";
 import { chargeReplaySessionBudget } from "./replaySessionBudget.js";
 
 const logger = createServiceLogger("session-replay-ingest");
@@ -125,70 +124,43 @@ export class SessionReplayIngestService {
     const serializedEvents = events.map(event => JSON.stringify(event.data));
     const batchBytes = serializedEvents.reduce((total, data) => total + data.length, 0);
 
-    // Checked before the R2 upload and both inserts, so a runaway session costs
+    // Checked before the object upload and both inserts, so a runaway session costs
     // one Redis call per batch once it's capped.
     const budget = await chargeReplaySessionBudget(siteId, sessionId, batchBytes);
     if (!budget.accepted) {
       return { capped: true };
     }
 
-    // Check if R2 storage is enabled for cloud deployments
-    let r2BatchKey: string | null = null;
-
-    if (r2Storage.isEnabled()) {
+    // batch_index is a nullable UInt16. Keep oversized batches inline, and
+    // avoid uploading an unreferenced object for a metadata-only request.
+    let batchKey: string | null = null;
+    if (events.length > 0 && events.length <= 65_536 && replayStorage.isWriteEnabled()) {
       try {
-        // Store event data batch in R2, reusing the strings serialized above
-        r2BatchKey = await r2Storage.storeBatch(siteId, sessionId, serializedEvents);
-      } catch (error) {
-        console.error("Failed to store in R2, falling back to ClickHouse:", error);
-        r2BatchKey = null;
+        batchKey = await replayStorage.storeBatch(siteId, sessionId, serializedEvents);
+      } catch {
+        logger.warn({ siteId }, "Replay upload failed, storing this batch in ClickHouse");
       }
     }
 
-    // Prepare events for batch insert
-    const eventsToInsert = events.map((event, index) => {
-      const serializedData = serializedEvents[index];
+    const eventsToInsert = events.map((event, index) => ({
+      site_id: siteId,
+      session_id: sessionId,
+      user_id: userId,
+      identified_user_id: identifiedUserId,
+      timestamp: toClickHouseDateTime(event.timestamp),
+      event_type: event.type,
+      event_data: batchKey ? "" : serializedEvents[index],
+      event_data_key: batchKey,
+      batch_index: batchKey ? index : null,
+      sequence_number: index,
+      event_size_bytes: serializedEvents[index].length,
+      viewport_width: metadata?.viewportWidth || null,
+      viewport_height: metadata?.viewportHeight || null,
+      is_complete: 0,
+    }));
 
-      if (r2BatchKey) {
-        // R2 storage: store metadata only in ClickHouse
-        return {
-          site_id: siteId,
-          session_id: sessionId,
-          user_id: userId,
-          identified_user_id: identifiedUserId,
-          timestamp: toClickHouseDateTime(event.timestamp),
-          event_type: event.type,
-          event_data: "", // Empty string when using R2
-          event_data_key: r2BatchKey,
-          batch_index: index,
-          sequence_number: index,
-          event_size_bytes: serializedData.length,
-          viewport_width: metadata?.viewportWidth || null,
-          viewport_height: metadata?.viewportHeight || null,
-          is_complete: 0,
-        };
-      } else {
-        // Traditional storage: store everything in ClickHouse
-        return {
-          site_id: siteId,
-          session_id: sessionId,
-          user_id: userId,
-          identified_user_id: identifiedUserId,
-          timestamp: toClickHouseDateTime(event.timestamp),
-          event_type: event.type,
-          event_data: serializedData,
-          event_data_key: null,
-          batch_index: null,
-          sequence_number: index,
-          event_size_bytes: serializedData.length,
-          viewport_width: metadata?.viewportWidth || null,
-          viewport_height: metadata?.viewportHeight || null,
-          is_complete: 0,
-        };
-      }
-    });
-
-    // Batch insert events
+    // A timed-out insert may already be committed. Never delete the uploaded
+    // object on an ambiguous response. The bucket lifecycle covers orphans.
     if (eventsToInsert.length > 0) {
       await clickhouse.insert({
         table: "session_replay_events",
@@ -213,15 +185,7 @@ export class SessionReplayIngestService {
         screenHeight: metadata.viewportHeight || 0,
       };
 
-      await this.updateSessionMetadata(
-        siteId,
-        sessionId,
-        userId,
-        identifiedUserId,
-        metadata,
-        batchStats,
-        requestMeta
-      );
+      await this.updateSessionMetadata(siteId, sessionId, userId, identifiedUserId, metadata, batchStats, requestMeta);
     }
 
     return { capped: false, needsFullSnapshot };

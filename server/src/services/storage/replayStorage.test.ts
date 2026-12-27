@@ -65,8 +65,8 @@ async function loadStorage(options: { cloud?: boolean; accessKey?: string; secre
   vi.stubEnv("R2_BUCKET_NAME", options.bucket ?? "test-bucket");
   vi.resetModules();
 
-  const { r2Storage } = await import("./r2StorageService.js");
-  return r2Storage;
+  const { replayStorage } = await import("./replayStorage.js");
+  return replayStorage;
 }
 
 // What ingestion hands storeBatch: each event's data serialized on its own.
@@ -80,6 +80,8 @@ function sentInput(call = 0): Record<string, any> {
 
 beforeEach(() => {
   state.isCloud = true;
+  vi.stubEnv("ENABLE_S3_REPLAY_STORAGE", "false");
+  vi.stubEnv("S3_ENDPOINT", "");
   mocks.clientConfigs.length = 0;
   mocks.send.mockReset();
   mocks.httpHandle.mockReset();
@@ -97,14 +99,18 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("r2Storage initialization", () => {
+describe("replayStorage initialization", () => {
   it("stays disabled outside cloud and performs no storage I/O", async () => {
     const storage = await loadStorage({ cloud: false });
 
-    expect(storage.isEnabled()).toBe(false);
+    expect(storage.isWriteEnabled()).toBe(false);
     await expect(storage.storeBatch(1, "session", [JSON.stringify({ type: "pageview" })])).resolves.toBeNull();
-    await expect(storage.getBatch("1/session/batch.json.zst")).rejects.toThrow("R2 storage is not enabled");
-    await expect(storage.deleteBatch("1/session/batch.json.zst")).resolves.toBeUndefined();
+    await expect(storage.getBatch(1, "session", "1/session/batch.json.zst")).rejects.toThrow(
+      "Replay storage is not configured"
+    );
+    await expect(storage.deleteBatch(1, "session", "1/session/batch.json.zst")).rejects.toThrow(
+      "Replay storage is not configured"
+    );
     expect(mocks.clientConfigs).toHaveLength(0);
     expect(mocks.send).not.toHaveBeenCalled();
   });
@@ -116,14 +122,14 @@ describe("r2Storage initialization", () => {
   ])("stays disabled when $missing is missing", async ({ accessKey, secretKey }) => {
     const storage = await loadStorage({ accessKey, secretKey });
 
-    expect(storage.isEnabled()).toBe(false);
+    expect(storage.isWriteEnabled()).toBe(false);
     expect(mocks.clientConfigs).toHaveLength(0);
   });
 
   it("configures the R2 endpoint, credentials, path-style requests, and bucket", async () => {
     const storage = await loadStorage({ bucket: "replay-batches" });
 
-    expect(storage.isEnabled()).toBe(true);
+    expect(storage.isWriteEnabled()).toBe(true);
     expect(mocks.clientConfigs).toHaveLength(1);
     expect(mocks.clientConfigs[0]).toMatchObject({
       region: "auto",
@@ -158,7 +164,7 @@ describe("r2Storage initialization", () => {
   });
 });
 
-describe("r2Storage.storeBatch", () => {
+describe("replayStorage.storeBatch", () => {
   it("compresses JSON and stores it with a deterministic key and retrieval metadata", async () => {
     vi.spyOn(Date, "now").mockReturnValue(1_725_000_123_456);
     mocks.send.mockResolvedValue({});
@@ -263,12 +269,12 @@ describe("r2Storage.storeBatch", () => {
   });
 });
 
-describe("r2Storage.getBatch", () => {
+describe("replayStorage.getBatch", () => {
   it("reads already-decompressed JSON streams without invoking a codec", async () => {
     mocks.send.mockResolvedValue({ Body: Readable.from([Buffer.from("  ["), Buffer.from('{"type":"pageview"}]')]) });
     const storage = await loadStorage();
 
-    await expect(storage.getBatch("1/session/batch.json.zst")).resolves.toEqual([{ type: "pageview" }]);
+    await expect(storage.getBatch(1, "session", "1/session/batch.json.zst")).resolves.toEqual([{ type: "pageview" }]);
     expect(sentInput()).toEqual({ Bucket: "test-bucket", Key: "1/session/batch.json.zst" });
     expect(mocks.decompress).not.toHaveBeenCalled();
   });
@@ -278,7 +284,7 @@ describe("r2Storage.getBatch", () => {
     mocks.send.mockResolvedValue({ Body: Readable.from([compressed.subarray(0, 7), compressed.subarray(7)]) });
     const storage = await loadStorage();
 
-    await expect(storage.getBatch("1/session/batch.json.zst")).resolves.toEqual([{ type: "identify" }]);
+    await expect(storage.getBatch(1, "session", "1/session/batch.json.zst")).resolves.toEqual([{ type: "identify" }]);
     expect(mocks.decompress).toHaveBeenCalledWith(compressed);
   });
 
@@ -287,7 +293,7 @@ describe("r2Storage.getBatch", () => {
     mocks.send.mockResolvedValue({ Body: Readable.from([compressed]) });
     const storage = await loadStorage();
 
-    await expect(storage.getBatch("1/session/batch.bin")).resolves.toEqual([{ type: "custom_event" }]);
+    await expect(storage.getBatch(1, "session", "1/session/batch.bin")).resolves.toEqual([{ type: "custom_event" }]);
     expect(mocks.decompress).toHaveBeenCalledWith(compressed);
   });
 
@@ -297,7 +303,7 @@ describe("r2Storage.getBatch", () => {
     mocks.decompress.mockResolvedValue(Buffer.from('[{"recovered":true}]'));
     const storage = await loadStorage();
 
-    await expect(storage.getBatch("1/session/batch.json.zst")).resolves.toEqual([{ recovered: true }]);
+    await expect(storage.getBatch(1, "session", "1/session/batch.json.zst")).resolves.toEqual([{ recovered: true }]);
     expect(mocks.decompress).toHaveBeenCalledWith(bytes);
   });
 
@@ -305,7 +311,7 @@ describe("r2Storage.getBatch", () => {
     mocks.send.mockResolvedValue({});
     const storage = await loadStorage();
 
-    await expect(storage.getBatch("missing.json.zst")).rejects.toThrow("Empty response body");
+    await expect(storage.getBatch(1, "session", "1/session/missing.json.zst")).rejects.toThrow("Empty response body");
   });
 
   it("rethrows the codec error for irrecoverably corrupted objects", async () => {
@@ -314,7 +320,7 @@ describe("r2Storage.getBatch", () => {
     mocks.decompress.mockRejectedValue(codecError);
     const storage = await loadStorage();
 
-    await expect(storage.getBatch("corrupt.json.zst")).rejects.toBe(codecError);
+    await expect(storage.getBatch(1, "session", "1/session/corrupt.json.zst")).rejects.toBe(codecError);
   });
 
   it("propagates object-store read failures", async () => {
@@ -322,24 +328,24 @@ describe("r2Storage.getBatch", () => {
     mocks.send.mockRejectedValue(getError);
     const storage = await loadStorage();
 
-    await expect(storage.getBatch("private.json.zst")).rejects.toBe(getError);
+    await expect(storage.getBatch(1, "session", "1/session/private.json.zst")).rejects.toBe(getError);
   });
 });
 
-describe("r2Storage.deleteBatch", () => {
+describe("replayStorage.deleteBatch", () => {
   it("deletes an enabled object's exact key", async () => {
     mocks.send.mockResolvedValue({});
     const storage = await loadStorage();
 
-    await expect(storage.deleteBatch("1/session/batch.json.zst")).resolves.toBeUndefined();
+    await expect(storage.deleteBatch(1, "session", "1/session/batch.json.zst")).resolves.toBeUndefined();
     expect(sentInput()).toEqual({ Bucket: "test-bucket", Key: "1/session/batch.json.zst" });
   });
 
-  it("suppresses cleanup failures", async () => {
+  it("propagates cleanup failures so the index can be retried", async () => {
     const deleteError = new Error("temporary delete failure");
     mocks.send.mockRejectedValue(deleteError);
     const storage = await loadStorage();
 
-    await expect(storage.deleteBatch("1/session/batch.json.zst")).resolves.toBeUndefined();
+    await expect(storage.deleteBatch(1, "session", "1/session/batch.json.zst")).rejects.toBe(deleteError);
   });
 });

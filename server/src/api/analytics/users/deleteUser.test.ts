@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  erase: vi.fn(),
   command: vi.fn(async () => ({})),
   aliases: [] as { anonymousId: string }[],
 }));
@@ -13,7 +14,7 @@ vi.mock("../../../db/postgres/postgres.js", () => ({
     delete: () => ({ where: async () => undefined }),
   },
 }));
-vi.mock("../../../services/storage/r2StorageService.js", () => ({ r2Storage: { isEnabled: () => false } }));
+vi.mock("../../../services/replay/deleteReplayObjects.js", () => ({ deleteReplayObjects: mocks.erase }));
 
 import { deleteUser } from "./deleteUser.js";
 
@@ -44,6 +45,13 @@ describe("deleteUser", () => {
     expect(mocks.command).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps the user index when the object store cannot erase the payloads", async () => {
+    mocks.erase.mockRejectedValueOnce(new Error("unavailable"));
+    const response = await app.inject({ method: "DELETE", url: "/sites/1/users/user-42" });
+    expect(response.statusCode).toBe(500);
+    expect(mocks.command).not.toHaveBeenCalled();
+  });
+
   it("deletes only the user's rows and never matches the empty id", async () => {
     mocks.aliases = [{ anonymousId: "device-1" }, { anonymousId: "" }];
     const response = await app.inject({ method: "DELETE", url: "/sites/1/users/user-42" });
@@ -53,6 +61,7 @@ describe("deleteUser", () => {
     for (const [call] of mocks.command.mock.calls as unknown as [
       { query: string; query_params: Record<string, unknown> },
     ][]) {
+      expect(mocks.erase).toHaveBeenCalledWith(call.query.split(" WHERE ")[1], call.query_params);
       expect(call.query).toContain("{userId:String} != ''");
       expect(call.query_params).toEqual({ siteId: 1, userId: "user-42", deviceIds: ["user-42", "device-1"] });
     }
