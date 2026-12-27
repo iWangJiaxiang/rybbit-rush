@@ -1,4 +1,4 @@
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, types } from "@electric-sql/pglite";
 import { apiKey } from "@better-auth/api-key";
 import { betterAuth } from "better-auth";
 import { admin, emailOTP, organization } from "better-auth/plugins";
@@ -16,7 +16,10 @@ const existingApiKey = "existing-api-key-at-least-32-characters";
 const migrationDirectory = new URL("../../drizzle/", import.meta.url);
 
 describe("Better Auth 1.7 migration and OAuth integration", () => {
-  const database = new PGlite();
+  // Match the UTC timestamps PGlite writes for the login code and OTP lifetimes.
+  const database = new PGlite({
+    parsers: { [types.TIMESTAMP]: value => new Date(`${value}Z`) },
+  });
   // Exercise the production Kysely PostgreSQL adapter using a disposable
   // PostgreSQL engine. No application DB, network or live credentials.
   const kysely = new Kysely({
