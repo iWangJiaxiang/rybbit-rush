@@ -171,6 +171,18 @@ describe("recordSessionReplay exclusions", () => {
     });
   });
 
+  it.each(["disabled", "monthly limit", "plan or quota"])("stops refused uploads for %s", async reason => {
+    mocks.getConfig.mockResolvedValue({ ...baseConfig, sessionReplay: reason !== "disabled" });
+    mocks.isSiteOverLimit.mockReturnValue(reason === "monthly limit");
+    mocks.isSiteWithoutReplay.mockReturnValue(reason === "plan or quota");
+    const reply = createReply();
+    await recordSessionReplay(createRequest(), reply);
+
+    expect(mocks.recordEvents).not.toHaveBeenCalled();
+    expect(reply.statusCodeValue).toBe(200);
+    expect(reply.sentPayload).toMatchObject({ success: true, stopRecording: true });
+  });
+
   it("asks the script for a full snapshot when the session needs one", async () => {
     mocks.recordEvents.mockResolvedValue({ capped: false, needsFullSnapshot: true });
 
@@ -209,6 +221,7 @@ describe("recordSessionReplay exclusions", () => {
     expect(mocks.recordEvents).not.toHaveBeenCalled();
     expect(reply.sentPayload).toEqual({
       success: true,
+      stopRecording: true,
       message: "Session replay not recorded - IP excluded",
     });
   });
@@ -245,6 +258,7 @@ describe("recordSessionReplay exclusions", () => {
     expect(mocks.recordEvents).not.toHaveBeenCalled();
     expect(reply.sentPayload).toEqual({
       success: true,
+      stopRecording: true,
       message: "Session replay not recorded - hostname excluded",
     });
   });
@@ -276,7 +290,11 @@ describe("recordSessionReplay bot detection", () => {
     await recordSessionReplay(createRequest(), reply);
 
     expect(mocks.recordEvents).not.toHaveBeenCalled();
-    expect(reply.sentPayload).toEqual({ success: true, message: "Session replay not recorded - bot detected" });
+    expect(reply.sentPayload).toEqual({
+      success: true,
+      stopRecording: true,
+      message: "Session replay not recorded - bot detected",
+    });
   });
 
   it("convicts on the strong client signals the tracker sends with the batch", async () => {

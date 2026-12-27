@@ -83,7 +83,7 @@ export async function recordSessionReplay(
 
     if (!sessionReplay) {
       request.log.debug({ siteId }, "Skipping session replay event because replay is not enabled");
-      return reply.status(200).send({ success: true, message: "Session replay not enabled" });
+      return reply.status(200).send({ success: true, stopRecording: true, message: "Session replay not enabled" });
     }
 
     if (!siteId) {
@@ -97,14 +97,22 @@ export async function recordSessionReplay(
     // Check if the site has exceeded its monthly limit
     if (usageService.isSiteOverLimit(Number(siteId))) {
       request.log.debug({ siteId }, "Skipping session replay event because the Site is over its monthly limit");
-      return reply.status(200).send("Site over monthly limit, event not tracked");
+      return reply.status(200).send({
+        success: true,
+        stopRecording: true,
+        message: "Site over monthly limit, event not tracked",
+      });
     }
 
     // Check if the site can record replays: the plan may not include them (e.g. enabled
     // before a downgrade from Pro) or the monthly replay quota may be exhausted
     if (usageService.isSiteWithoutReplay(Number(siteId))) {
       request.log.debug({ siteId }, "Skipping session replay event because replay is unavailable for plan or quota");
-      return reply.status(200).send({ success: true, message: "Session replay not available for plan or quota" });
+      return reply.status(200).send({
+        success: true,
+        stopRecording: true,
+        message: "Session replay not available for plan or quota",
+      });
     }
 
     const {
@@ -136,6 +144,7 @@ export async function recordSessionReplay(
       );
       return reply.status(200).send({
         success: true,
+        stopRecording: true,
         message: `Session replay not recorded - ${exclusionDecision.label} excluded`,
       });
     }
@@ -156,7 +165,11 @@ export async function recordSessionReplay(
       })
     ) {
       request.log.debug({ siteId }, "Skipping session replay event because the visitor was detected as a bot");
-      return reply.status(200).send({ success: true, message: "Session replay not recorded - bot detected" });
+      return reply.status(200).send({
+        success: true,
+        stopRecording: true,
+        message: "Session replay not recorded - bot detected",
+      });
     }
 
     const origin = request.headers.origin || "";

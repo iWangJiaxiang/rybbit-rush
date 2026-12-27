@@ -66,12 +66,13 @@ declare global {
 export class SessionReplayRecorder {
   private config: ScriptConfig;
   private isRecording: boolean = false;
-  // Set once the server reports the session is over its size cap; recording
-  // stays off for the rest of this page.
-  private capped: boolean = false;
+  // A server refusal applies for the rest of this document.
+  private disabledByServer = false;
   private stopRecordingFn?: () => void;
   private userId: string;
   private eventBuffer: SessionReplayEvent[] = [];
+  private pendingBatches: SessionReplayBatch[] = [];
+  private flushInProgress = false;
   // Batches whose send failed, each kept as it was built so a retry after
   // identify(), clearUserId() or a navigation still carries the identity and
   // page it was recorded under.
@@ -96,7 +97,7 @@ export class SessionReplayRecorder {
         void this.flushEvents();
       }
     });
-    window.addEventListener("pagehide", () => void this.flushEvents());
+    window.addEventListener("pagehide", () => void this.flushEvents(true));
   }
 
   async initialize(): Promise<void> {
@@ -135,7 +136,7 @@ export class SessionReplayRecorder {
   }
 
   public startRecording(): void {
-    if (this.capped || this.isRecording || !window.rrweb || !this.config.enableSessionReplay) {
+    if (this.disabledByServer || this.isRecording || !window.rrweb || !this.config.enableSessionReplay) {
       return;
     }
 
@@ -239,6 +240,7 @@ export class SessionReplayRecorder {
   }
 
   private addEvent(event: SessionReplayEvent): void {
+    if (this.disabledByServer) return;
     this.eventBuffer.push(event);
 
     // Auto-flush if buffer is full
@@ -264,14 +266,15 @@ export class SessionReplayRecorder {
   }
 
   // Sends the buffered events, and retries the batches that failed before.
-  private async flushEvents(): Promise<void> {
-    const batches = this.failedBatches;
+  private async flushEvents(pageHiding = false): Promise<void> {
+    // Retry only on a fresh flush, never inside the send loop.
+    for (const batch of this.failedBatches) this.pendingBatches.push(batch);
     this.failedBatches = [];
 
     if (this.eventBuffer.length > 0) {
       // Built before the first await, so the identity and page are the ones
       // the events were recorded under.
-      batches.push({
+      this.pendingBatches.push({
         userId: this.userId,
         events: this.eventBuffer,
         metadata: {
@@ -285,14 +288,32 @@ export class SessionReplayRecorder {
       this.eventBuffer = [];
     }
 
-    await Promise.all(batches.map(batch => this.sendOrRequeue(batch)));
+    if (pageHiding) {
+      // The document may never run another callback. Start unsent batches
+      // now, using the tracker's existing keepalive budget. Never resend
+      // the batch that was already in flight.
+      const remaining = this.pendingBatches;
+      this.pendingBatches = [];
+      await Promise.all(remaining.map(batch => this.sendOrRequeue(batch)));
+      return;
+    }
+
+    if (this.flushInProgress) return;
+    this.flushInProgress = true;
+    try {
+      while (this.pendingBatches.length > 0) {
+        await this.sendOrRequeue(this.pendingBatches.shift()!);
+      }
+    } finally {
+      this.flushInProgress = false;
+    }
   }
 
   private async sendOrRequeue(batch: SessionReplayBatch): Promise<void> {
     try {
       const result = await this.sendBatch(batch);
       if (result?.stopRecording) {
-        this.stopForSizeCap();
+        this.stopForServer();
       } else if (result?.takeFullSnapshot) {
         this.takeFullSnapshot();
       } else if (this.deferredSnapshotTimer !== undefined && batch.events.some(event => event.type === 2)) {
@@ -301,7 +322,7 @@ export class SessionReplayRecorder {
         this.deferredSnapshotTimer = undefined;
       }
     } catch (error) {
-      if (!this.capped) {
+      if (!this.disabledByServer) {
         this.requeue(batch);
       }
     }
@@ -350,16 +371,12 @@ export class SessionReplayRecorder {
   }
 
   // Unlike stopRecording, drops what's buffered: the server refuses it anyway.
-  private stopForSizeCap(): void {
-    this.capped = true;
-    if (this.stopRecordingFn) {
-      this.stopRecordingFn();
-      this.stopRecordingFn = undefined;
-    }
-    this.isRecording = false;
-    this.clearBatchTimer();
+  private stopForServer(): void {
+    this.disabledByServer = true;
     this.eventBuffer = [];
+    this.pendingBatches = [];
     this.failedBatches = [];
+    this.stopRecording();
   }
 
   // Update user ID when it changes

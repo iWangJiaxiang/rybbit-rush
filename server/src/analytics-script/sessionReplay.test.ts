@@ -72,6 +72,31 @@ describe("SessionReplayRecorder identity", () => {
       events: [{ data: { user: "employee-bob" } }],
     });
   });
+
+  it("keeps each queued batch's identity while a previous upload is in flight", async () => {
+    let finishUpload!: () => void;
+    sendBatch.mockReturnValueOnce(new Promise<void>(resolve => (finishUpload = resolve)));
+    for (let index = 0; index < config.sessionReplayBatchSize; index++) {
+      emit({ type: 3, data: { index }, timestamp: 1_700_000_000_000 + index });
+    }
+    emit({ type: 3, data: { value: "before" }, timestamp: 1_700_000_001_000 });
+    recorder.updateUserId("employee-bob");
+    emit({ type: 3, data: { value: "after" }, timestamp: 1_700_000_002_000 });
+    recorder.onPageChange();
+    expect(sendBatch).toHaveBeenCalledOnce();
+
+    finishUpload();
+    await vi.waitFor(() => expect(sendBatch).toHaveBeenCalledTimes(3));
+    expect(sendBatch.mock.calls[0][0].events).toHaveLength(config.sessionReplayBatchSize);
+    expect(sendBatch.mock.calls[1][0]).toMatchObject({
+      userId: "employee-alice",
+      events: [{ data: { value: "before" } }],
+    });
+    expect(sendBatch.mock.calls[2][0]).toMatchObject({
+      userId: "employee-bob",
+      events: [{ data: { value: "after" } }],
+    });
+  });
 });
 
 describe("SessionReplayRecorder size cap", () => {
@@ -102,6 +127,9 @@ describe("SessionReplayRecorder size cap", () => {
   it("stops recording for the page when the server reports the cap", async () => {
     emit({ type: 2, data: {}, timestamp: 1_700_000_000_000 });
     recorder.onPageChange();
+    emit({ type: 3, data: {}, timestamp: 1_700_000_001_000 });
+    recorder.onPageChange();
+    emit({ type: 3, data: {}, timestamp: 1_700_000_002_000 });
 
     await vi.waitFor(() => expect(recorder.isActive()).toBe(false));
     expect(stopRrweb).toHaveBeenCalledOnce();
@@ -174,6 +202,18 @@ describe("SessionReplayRecorder retries", () => {
     await vi.waitFor(() => expect(sendBatch).toHaveBeenCalledTimes(4));
     expect(sendBatch.mock.calls[3][0].events.map((event: { type: number }) => event.type)).toEqual([2, 3]);
   });
+
+  it("leaves a rejected upload for a later flush instead of retrying inside the loop", async () => {
+    sendBatch.mockRejectedValueOnce(new Error("offline"));
+    emit({ type: 3, data: {}, timestamp: 1_700_000_000_000 });
+    recorder.onPageChange();
+    await expect(sendBatch.mock.results[0].value).rejects.toThrow("offline");
+    expect(sendBatch).toHaveBeenCalledOnce();
+
+    recorder.onPageChange();
+    await vi.waitFor(() => expect(sendBatch).toHaveBeenCalledTimes(2));
+    expect(sendBatch.mock.calls[1][0]).toEqual(sendBatch.mock.calls[0][0]);
+  });
 });
 
 describe("SessionReplayRecorder page hide", () => {
@@ -210,6 +250,24 @@ describe("SessionReplayRecorder page hide", () => {
     // A page restored from the back/forward cache carries on recording.
     expect(recorder.isActive()).toBe(true);
     expect(stopRrweb).not.toHaveBeenCalled();
+  });
+
+  it("starts unsent batches on pagehide without duplicating the active request", async () => {
+    let finishUpload!: () => void;
+    sendBatch.mockReturnValueOnce(new Promise<void>(resolve => (finishUpload = resolve)));
+    emit({ type: 2, data: {}, timestamp: 1_700_000_000_000 });
+    recorder.onPageChange();
+    emit({ type: 3, data: {}, timestamp: 1_700_000_001_000 });
+    recorder.onPageChange();
+    expect(sendBatch).toHaveBeenCalledOnce();
+
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sendBatch).toHaveBeenCalledTimes(2);
+    expect(sendBatch.mock.calls[1][0].events).toMatchObject([{ type: 3 }]);
+    finishUpload();
+    await sendBatch.mock.results[0].value;
+    await Promise.resolve();
+    expect(sendBatch).toHaveBeenCalledTimes(2);
   });
 
   it("flushes when the page becomes hidden", async () => {

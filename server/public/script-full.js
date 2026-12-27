@@ -508,10 +508,11 @@
   var SessionReplayRecorder = class {
     constructor(config, userId, sendBatch) {
       this.isRecording = false;
-      // Set once the server reports the session is over its size cap; recording
-      // stays off for the rest of this page.
-      this.capped = false;
+      // A server refusal applies for the rest of this document.
+      this.disabledByServer = false;
       this.eventBuffer = [];
+      this.pendingBatches = [];
+      this.flushInProgress = false;
       // Batches whose send failed, each kept as it was built so a retry after
       // identify(), clearUserId() or a navigation still carries the identity and
       // page it was recorded under.
@@ -525,7 +526,7 @@
           void this.flushEvents();
         }
       });
-      window.addEventListener("pagehide", () => void this.flushEvents());
+      window.addEventListener("pagehide", () => void this.flushEvents(true));
     }
     async initialize() {
       if (!this.config.enableSessionReplay) {
@@ -555,7 +556,7 @@
       });
     }
     startRecording() {
-      if (this.capped || this.isRecording || !window.rrweb || !this.config.enableSessionReplay) {
+      if (this.disabledByServer || this.isRecording || !window.rrweb || !this.config.enableSessionReplay) {
         return;
       }
       try {
@@ -650,6 +651,7 @@
       return this.isRecording;
     }
     addEvent(event) {
+      if (this.disabledByServer) return;
       this.eventBuffer.push(event);
       if (this.eventBuffer.length >= this.config.sessionReplayBatchSize) {
         this.flushEvents();
@@ -670,11 +672,11 @@
       }
     }
     // Sends the buffered events, and retries the batches that failed before.
-    async flushEvents() {
-      const batches = this.failedBatches;
+    async flushEvents(pageHiding = false) {
+      for (const batch of this.failedBatches) this.pendingBatches.push(batch);
       this.failedBatches = [];
       if (this.eventBuffer.length > 0) {
-        batches.push({
+        this.pendingBatches.push({
           userId: this.userId,
           events: this.eventBuffer,
           metadata: {
@@ -687,13 +689,27 @@
         });
         this.eventBuffer = [];
       }
-      await Promise.all(batches.map((batch) => this.sendOrRequeue(batch)));
+      if (pageHiding) {
+        const remaining = this.pendingBatches;
+        this.pendingBatches = [];
+        await Promise.all(remaining.map((batch) => this.sendOrRequeue(batch)));
+        return;
+      }
+      if (this.flushInProgress) return;
+      this.flushInProgress = true;
+      try {
+        while (this.pendingBatches.length > 0) {
+          await this.sendOrRequeue(this.pendingBatches.shift());
+        }
+      } finally {
+        this.flushInProgress = false;
+      }
     }
     async sendOrRequeue(batch) {
       try {
         const result = await this.sendBatch(batch);
         if (result?.stopRecording) {
-          this.stopForSizeCap();
+          this.stopForServer();
         } else if (result?.takeFullSnapshot) {
           this.takeFullSnapshot();
         } else if (this.deferredSnapshotTimer !== void 0 && batch.events.some((event) => event.type === 2)) {
@@ -701,7 +717,7 @@
           this.deferredSnapshotTimer = void 0;
         }
       } catch (error) {
-        if (!this.capped) {
+        if (!this.disabledByServer) {
           this.requeue(batch);
         }
       }
@@ -742,16 +758,12 @@
       void this.flushEvents();
     }
     // Unlike stopRecording, drops what's buffered: the server refuses it anyway.
-    stopForSizeCap() {
-      this.capped = true;
-      if (this.stopRecordingFn) {
-        this.stopRecordingFn();
-        this.stopRecordingFn = void 0;
-      }
-      this.isRecording = false;
-      this.clearBatchTimer();
+    stopForServer() {
+      this.disabledByServer = true;
       this.eventBuffer = [];
+      this.pendingBatches = [];
       this.failedBatches = [];
+      this.stopRecording();
     }
     // Update user ID when it changes
     updateUserId(userId) {

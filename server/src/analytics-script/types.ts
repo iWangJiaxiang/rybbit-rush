@@ -162,7 +162,7 @@ export interface SessionReplayEvent {
 
 /** What the server answers to a replay batch, as far as the recorder cares. */
 export interface SessionReplayBatchResult {
-  /** The session hit its replay size cap; stop recording for this page. */
+  /** The server won't accept more replay data from this page. */
   stopRecording?: boolean;
   /** The server needs a full snapshot to move the replay to a new session. */
   takeFullSnapshot?: boolean;
