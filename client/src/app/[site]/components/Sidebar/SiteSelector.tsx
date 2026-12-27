@@ -4,11 +4,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, Suspense } from "react";
 import { useGetSite, useGetSitesFromOrg } from "../../../../api/admin/hooks/useSites";
 import { Favicon } from "../../../../components/Favicon";
+import { OrganizationSelector } from "../../../../components/OrganizationSelector";
 import { Button } from "../../../../components/ui/button";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../../../../components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../../components/ui/popover";
 import { useCanInOrg } from "../../../../hooks/usePermissions";
 import { authClient } from "../../../../lib/auth";
+import { getSiteRouteContext } from "../../../../lib/siteRoute";
 import { useStore } from "../../../../lib/store";
 import { userStore } from "../../../../lib/userStore";
 import { cn, formatter } from "../../../../lib/utils";
@@ -76,7 +78,7 @@ function SiteSkeletonRow() {
   );
 }
 
-function SiteSelectorContent({ onSiteSelect }: { onSiteSelect: () => void }) {
+function SiteSelectorContent({ hasSiteRole, onSiteSelect }: { hasSiteRole: boolean; onSiteSelect: () => void }) {
   const t = useExtracted();
   const { data: activeOrganization } = authClient.useActiveOrganization();
   const { data: sites } = useGetSitesFromOrg(activeOrganization?.id);
@@ -125,6 +127,12 @@ function SiteSelectorContent({ onSiteSelect }: { onSiteSelect: () => void }) {
 
   return (
     <PopoverContent align="start" className="w-80 p-0 overflow-hidden">
+      {!isDemo && hasSiteRole && !getSiteRouteContext(pathname).privateKey && (
+        <div className="border-b border-neutral-200 p-2 empty:hidden dark:border-neutral-800">
+          {/* Reload the organization home with the new session, without the prior site's URL or cached data. */}
+          <OrganizationSelector hideWhenSingle onOrganizationChange={() => window.location.assign("/")} />
+        </div>
+      )}
       {isLoading ? (
         <div className="p-1">
           {Array.from({ length: 3 }).map((_, index) => (
@@ -227,7 +235,7 @@ function SiteSelectorWrapper() {
         )}
       </PopoverTrigger>
       <Suspense fallback={null}>
-        <SiteSelectorContent onSiteSelect={() => setOpen(false)} />
+        <SiteSelectorContent hasSiteRole={!!site?.role} onSiteSelect={() => setOpen(false)} />
       </Suspense>
     </Popover>
   );

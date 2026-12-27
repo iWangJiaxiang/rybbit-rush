@@ -1,17 +1,24 @@
 import { Building2 } from "lucide-react";
 import { useExtracted } from "next-intl";
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useUserOrganizations } from "../api/admin/hooks/useOrganizations";
 import { authClient } from "../lib/auth";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
-import { useUserOrganizations } from "../api/admin/hooks/useOrganizations";
+import { toast } from "./ui/sonner";
 
-export function OrganizationSelector() {
+interface OrganizationSelectorProps {
+  hideWhenSingle?: boolean;
+  onOrganizationChange?: () => void;
+}
+
+export function OrganizationSelector({ hideWhenSingle, onOrganizationChange }: OrganizationSelectorProps) {
   const t = useExtracted();
   const { data: organizations, isLoading: isLoadingOrganizations } = useUserOrganizations();
   const { data: activeOrganization, isPending } = authClient.useActiveOrganization();
 
   // Local state to handle the delay when switching organizations
   const [selectedOrgId, setSelectedOrgId] = useState<string | null>(null);
+  const [isSwitching, setIsSwitching] = useState(false);
 
   // Update local state when activeOrganization changes
   useEffect(() => {
@@ -20,14 +27,24 @@ export function OrganizationSelector() {
     }
   }, [activeOrganization?.id]);
 
-  const handleValueChange = (organizationId: string) => {
-    // Update local state immediately for responsive UI
+  const handleValueChange = async (organizationId: string) => {
+    if (isSwitching || organizationId === activeOrganization?.id) return;
+    setIsSwitching(true);
     setSelectedOrgId(organizationId);
-    // Then update the actual active organization
-    authClient.organization.setActive({
-      organizationId,
-    });
+    try {
+      const { error } = await authClient.organization.setActive({ organizationId });
+      if (error) throw error;
+    } catch {
+      setSelectedOrgId(activeOrganization?.id ?? null);
+      toast.error(t("Request failed"));
+      return;
+    } finally {
+      setIsSwitching(false);
+    }
+    onOrganizationChange?.();
   };
+
+  if (hideWhenSingle && (organizations?.length ?? 0) < 2) return null;
 
   if (!isLoadingOrganizations && organizations?.length === 0) {
     return (
@@ -59,9 +76,9 @@ export function OrganizationSelector() {
     <Select
       value={selectedOrgId || activeOrganization?.id}
       onValueChange={handleValueChange}
-      disabled={!organizations || organizations.length === 0}
+      disabled={isSwitching || !organizations || organizations.length === 0}
     >
-      <SelectTrigger className="w-full">
+      <SelectTrigger className="w-full" aria-label={t("Select an organization")}>
         <SelectValue placeholder={t("Select an organization")} />
       </SelectTrigger>
       <SelectContent>
