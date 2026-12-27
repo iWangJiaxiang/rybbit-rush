@@ -13,3 +13,4 @@ export * from "./permissions";
 export * from "./dpa";
 export * from "./appsumo";
 export * from "./funnels";
+export * from "./auth";

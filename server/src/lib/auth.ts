@@ -31,6 +31,7 @@ import {
 import { getTrustedCorsOrigins } from "./cors.js";
 import { hasRenewingStripeSubscription } from "./subscriptionUtils.js";
 import { createServiceLogger } from "./logger/logger.js";
+import { createOidcPlugins, OIDC_CONFIG, OIDC_PROVIDER_ID } from "./oidc.js";
 
 dotenv.config();
 
@@ -72,6 +73,7 @@ const apiKeyRateLimit = { enabled: false };
 const pluginList = [
   admin(),
   ...createOAuthPlugins(getAuthBaseUrl()),
+  ...createOidcPlugins(OIDC_CONFIG, { disableSignUp: DISABLE_SIGNUP }),
   apiKey([
     {
       // User-owned keys. Pre-existing rows (NULL configId) resolve here.
@@ -526,13 +528,15 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        after: async u => {
+        after: async (u, context) => {
           authLogger.info({ userId: u.id }, "User created");
           // Two rows are enough to tell whether this is the first user.
           const users = await db.select({ id: user.id }).from(user).orderBy(asc(user.createdAt)).limit(2);
 
-          // If this is the first user, make them an admin
-          if (users.length === 1) {
+          // Keep the bootstrap admin local even if the previous last account
+          // disappeared between OIDC signup validation and this hook.
+          const isOidc = context?.path === "/callback/:id" && context.params?.id === OIDC_PROVIDER_ID;
+          if (!isOidc && users.length === 1 && users[0].id === u.id) {
             await db.update(user).set({ role: "admin" }).where(eq(user.id, users[0].id));
           }
 

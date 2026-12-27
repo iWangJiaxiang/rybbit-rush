@@ -2,6 +2,7 @@ import { FastifyRequest, FastifyReply } from "fastify";
 import { createRequire } from "module";
 import { DISABLE_SIGNUP, LITE_DASHBOARD, MAPBOX_TOKEN } from "../lib/const.js";
 import { isSelfHostedGscEnabled } from "./gsc/config.js";
+import { OIDC_CONFIG } from "../lib/oidc.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../../package.json");
@@ -15,6 +16,8 @@ export async function getConfig(_: FastifyRequest, reply: FastifyReply) {
     botsEnabled: process.env.ENABLE_BOTS === "true",
     pagesEnabled: process.env.ENABLE_PAGES === "true",
     webVitalsEnabled: process.env.ENABLE_WEB_VITALS === "true",
+    oidcProviderName: OIDC_CONFIG?.providerName ?? null,
+    oidcIssuer: OIDC_CONFIG?.issuer ?? null,
   });
 }
 

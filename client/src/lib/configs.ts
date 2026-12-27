@@ -9,6 +9,9 @@ interface Configs {
   botsEnabled: boolean;
   pagesEnabled: boolean;
   webVitalsEnabled: boolean;
+  /** Label of the OpenID Connect login button; null when the server has none configured. */
+  oidcProviderName?: string | null;
+  oidcIssuer?: string | null;
 }
 
 export function useConfigs() {
