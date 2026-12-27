@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ createClient: vi.fn((_options: unknown) => ({})) }));
 
@@ -28,5 +28,43 @@ describe("clickhouse write client", () => {
     );
     expect(writeClientOptions.compression).toEqual({ response: true, request: false });
     expect(queryClientOptions.compression).toBeUndefined();
+  });
+});
+
+describe("ClickHouse account selection", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    mocks.createClient.mockClear();
+    vi.stubEnv("CLICKHOUSE_HOST", "http://clickhouse:8123");
+    vi.stubEnv("CLICKHOUSE_QUERY_USER", undefined);
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    [undefined, "default"],
+    ["  ", "default"],
+    [" analytics_writer ", "analytics_writer"],
+  ])("keeps the SQL account separate with CLICKHOUSE_USER=%s", async (configured, expected) => {
+    vi.stubEnv("CLICKHOUSE_USER", configured);
+    await import("./client.js");
+
+    const [writer, reader] = mocks.createClient.mock.calls;
+    expect(writer[0]).toMatchObject({ username: expected });
+    expect(reader[0]).toMatchObject({ username: "rybbit_query" });
+  });
+
+  it("rejects the writer as a query account before provisioning", async () => {
+    vi.stubEnv("CLICKHOUSE_USER", "analytics_writer");
+    vi.stubEnv("CLICKHOUSE_QUERY_USER", "analytics_writer");
+    await expect(import("./client.js")).rejects.toThrow("must be different");
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+
+  it("rejects conflicting URL credentials when a writer is configured", async () => {
+    vi.stubEnv("CLICKHOUSE_USER", "analytics_writer");
+    vi.stubEnv("CLICKHOUSE_HOST", "http://someone@clickhouse:8123");
+    await expect(import("./client.js")).rejects.toThrow("credential-free CLICKHOUSE_HOST");
+    expect(mocks.createClient).not.toHaveBeenCalled();
   });
 });

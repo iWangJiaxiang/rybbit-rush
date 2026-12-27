@@ -3,9 +3,27 @@ import { QUERY_REQUEST_TIMEOUT_MS } from "./queryLimits.js";
 
 export const CLICKHOUSE_REQUEST_TIMEOUT_MS = 300_000;
 
+export const CLICKHOUSE_QUERY_USER = process.env.CLICKHOUSE_QUERY_USER || "rybbit_query";
+const configuredUser = process.env.CLICKHOUSE_USER?.trim();
+const writeUser = configuredUser || "default";
+
+// Provisioning the SQL user resets its grants. It must never target the writer.
+if (writeUser === CLICKHOUSE_QUERY_USER) {
+  throw new Error("CLICKHOUSE_USER and CLICKHOUSE_QUERY_USER must be different");
+}
+
+// The driver gives credentials embedded in a URL priority over both usernames.
+if (configuredUser && process.env.CLICKHOUSE_HOST) {
+  const host = URL.parse(process.env.CLICKHOUSE_HOST);
+  if (host?.username || host?.password) {
+    throw new Error("Use a credential-free CLICKHOUSE_HOST when setting CLICKHOUSE_USER");
+  }
+}
+
 export const clickhouse = createClient({
   url: process.env.CLICKHOUSE_HOST,
   database: process.env.CLICKHOUSE_DB,
+  username: writeUser,
   password: process.env.CLICKHOUSE_PASSWORD,
   request_timeout: CLICKHOUSE_REQUEST_TIMEOUT_MS,
   // Gzip query results on the wire (sends enable_http_compression=1 and
@@ -31,8 +49,6 @@ export const clickhouse = createClient({
 // (url/s3/file/remote…), readonly=2, and its own memory/time/concurrency
 // limits. The SQL validator is defense-in-depth on top of this — a validator
 // bypass must still land inside these grants and the caller's sites.
-export const CLICKHOUSE_QUERY_USER = process.env.CLICKHOUSE_QUERY_USER || "rybbit_query";
-
 // No response compression here: results are capped at 1,000 rows, and a
 // hand-created readonly=1 user would reject the enable_http_compression setting.
 export const clickhouseQuery = createClient({

@@ -140,6 +140,29 @@ Then run your usual start command (for example `docker compose --profile with-we
 
 `update.sh` leaves `docker-compose.override.yml` in place, while it stashes edits made directly to `docker-compose.yml`.
 
+### Custom ClickHouse user on Enhanced
+
+The backend uses the `default` account unless you set `CLICKHOUSE_USER`.
+Only the ClickHouse service reads that name in the base Compose file.
+To use a different account, add this to `docker-compose.override.yml` and set
+`CLICKHOUSE_USER` in your local environment before starting the stack.
+
+```yaml
+services:
+  backend:
+    environment:
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+```
+
+If you pass Compose files explicitly, add `-f docker-compose.override.yml` after
+the base file. Use a credential-free `CLICKHOUSE_HOST`. Set the password in `CLICKHOUSE_PASSWORD`.
+The writer must be able to initialize the analytics schema. Automatic setup of
+the restricted SQL account also needs ClickHouse access management. Keep
+`CLICKHOUSE_QUERY_USER` (default `rybbit_query`) separate. Startup rejects
+identical accounts. Confirm the new account is provisioned before switching
+an existing deployment. To revert, restore the previous writer configuration
+on both services and keep the existing data volumes.
+
 ## ClickHouse Timezone
 
 Rybbit stores every timestamp as a UTC instant and converts to your dashboard timezone when it queries. Every time column is declared `DateTime('UTC')`, and the backend writes timestamps with an explicit UTC offset, so the ClickHouse server's own `<timezone>` setting does not change what gets stored. Leave it at the default (UTC) unless you have a reason not to; the backend logs a warning at startup if it is anything else.
